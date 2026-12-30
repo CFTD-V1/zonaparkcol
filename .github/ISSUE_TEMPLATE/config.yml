@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Reportar una vulnerabilidad de seguridad
+    url: https://github.com/CFTD-V1/zonaparkcol/security/advisories/new
+    about: Usa el reporte privado de GitHub. No publiques detalles sensibles en un issue.

@@ -1,0 +1,53 @@
+name: Nueva funcionalidad o mejora
+description: Propón una capacidad nueva o una mejora para el producto.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Problema o necesidad
+      description: ¿Qué dolor del dueño, cajero o equipo de plataforma resuelve?
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Propuesta
+      description: Describe la solución esperada y el flujo principal.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área
+      options:
+        - Operación de caja (entradas, salidas, turnos)
+        - Cupos y mensualidades
+        - Panel de plataforma
+        - Offline / PWA
+        - Landing y adquisición
+        - Seguridad e infraestructura
+        - Documentación
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Criterios de aceptación
+      description: Lista verificable de lo que debe cumplirse.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas consideradas
+  - type: checkboxes
+    id: reglas
+    attributes:
+      label: Reglas del producto
+      options:
+        - label: La propuesta respeta que la suspensión por mora nunca bloquea la salida de vehículos.
+          required: true
+        - label: La propuesta no incluye pagos en línea, reservas ni agente local en el MVP.
