@@ -8,7 +8,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, private;
 
-select plan(97);
+select plan(99);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (como postgres, que bypassa RLS)
@@ -567,6 +567,42 @@ select throws_ok(
   'ZP013',
   null,
   'el efectivo recibido también debe cubrir un total excepcional'
+);
+
+-- Un cajero no puede cobrar un valor distinto, aunque escriba el motivo.
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', 'c1111111-1111-4111-8111-111111111111', 'role', 'authenticated')::text,
+  true
+);
+
+select throws_ok(
+  $$ select public.registrar_salida(
+       'd1000000-0000-4000-8000-000000000002',
+       'transferencia',
+       '04000000-0000-4000-8000-000000000022',
+       null,
+       null,
+       'NEQUI-123',
+       0,
+       'Cortesía'
+     ) $$,
+  'ZP020',
+  null,
+  'un cajero no puede cobrar un valor distinto al calculado'
+);
+
+select is(
+  (select estado::text from public.tickets
+   where id = 'd1000000-0000-4000-8000-000000000002'),
+  'abierto',
+  'el intento rechazado del cajero no cierra el ticket'
+);
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', 'ad000000-0000-4000-8000-000000000003', 'role', 'authenticated')::text,
+  true
 );
 
 select throws_ok(

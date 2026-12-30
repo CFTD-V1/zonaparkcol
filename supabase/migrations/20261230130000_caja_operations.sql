@@ -11,6 +11,7 @@
 --   ZP013 efectivo recibido inválido    ZP014 acceso denegado
 --   ZP016 tipo de vehículo inválido     ZP017 datos inválidos
 --   ZP018 falta observación/motivo      ZP019 cierre de turno ajeno sin admin
+--   ZP020 cobro excepcional sin admin
 --   ZP021 inmutabilidad de turno        ZP022 inmutabilidad de ticket/pago
 
 -- ---------------------------------------------------------------------------
@@ -1100,6 +1101,17 @@ begin
   if not v_mensual
     and p_total_excepcion_cop is not null
     and p_total_excepcion_cop <> v_total_calc then
+    -- Cobrar un valor distinto al calculado es una decisión comercial: solo la toma un
+    -- administrador o el dueño con su propia sesión. pagos.created_by registra quién la tomó.
+    -- Se usa is_tenant_admin (no is_active_tenant_admin) para no bloquear la salida de un
+    -- vehículo con el tenant suspendido.
+    if not private.is_tenant_admin(v_ticket.tenant_id) then
+      raise exception using
+        errcode = 'ZP020',
+        message =
+          'Solo un administrador o el dueño puede cobrar un valor distinto al calculado.';
+    end if;
+
     if p_total_excepcion_cop < 0 then
       raise exception using
         errcode = 'ZP017',
