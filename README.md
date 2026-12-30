@@ -43,7 +43,7 @@ El producto está pensado para dueños, administradores y cajeros de parqueadero
 - **Tarifa congelada:** cada tiquete guarda la tarifa vigente al entrar; el cobro se calcula en PostgreSQL con enteros COP (primer tramo, tramos siguientes y minutos de gracia).
 - **Tiquete digital** numerado por sede, imprimible en 58 u 80 mm.
 - **Cobro con valor distinto** solo para administrador o dueño, con motivo obligatorio y auditado.
-- **Cierre de turno inmutable con arqueo a ciegas:** el cajero cuenta la caja antes de ver el valor esperado; una diferencia exige observación. Turnos cerrados, tiquetes cerrados y pagos no se pueden modificar ni borrar.
+- **Cierre de turno inmutable con arqueo a ciegas aplicado en el servidor:** el cajero fija su conteo antes de que el servidor le revele el valor esperado, y ya no lo puede cambiar; una diferencia exige observación. Turnos cerrados, tiquetes cerrados y pagos no se pueden modificar ni borrar.
 - **Operaciones idempotentes** (`client_operation_id`): un doble clic o un reintento por mala señal no duplica entradas ni cobros.
 - **PWA instalable** con página "Sin conexión"; el service worker nunca guarda datos de la caja.
 - **Página 404 de marca** y metadatos SEO.
@@ -53,7 +53,7 @@ El producto está pensado para dueños, administradores y cajeros de parqueadero
 
 - Pantallas para crear y editar tipos de vehículo, tarifas, cupos y mensualidades: hoy se cargan con el seed (Sprint 2).
 - Reportes por día y por método de pago (Sprint 2).
-- Arqueo a ciegas reforzado en el servidor: la pantalla oculta el esperado, pero `obtener_estado_caja` todavía lo envía al navegador del cajero (Sprint 2).
+- Restringir al cajero la lectura directa de `pagos` y `tickets` del turno abierto por la API (riesgo residual del arqueo a ciegas, Sprint 2).
 - Panel super-admin con métricas reales, cobros manuales, 2FA, auditoría e impersonación (Sprint 3).
 - Operación de caja sin conexión: IndexedDB y cola de sincronización (Sprint 4).
 - Despliegue a producción, backups con restauración probada, rate limiting de producción y HSTS (Sprint 5). Ver [SECURITY.md](SECURITY.md).
@@ -100,8 +100,9 @@ Navegador (PWA instalable)
 - `turnos` — apertura y cierre de caja por sede (máximo uno abierto); inmutable al cerrar.
 - `tickets` — cada estadía, con número consecutivo por sede y la tarifa congelada al entrar.
 - `pagos` — cobro de cada salida (efectivo, transferencia o mensualidad); inmutable.
+- `turno_conteos` — conteo del arqueo a ciegas, fijado una vez antes de ver el esperado; inmutable.
 
-Las operaciones de caja se hacen solo mediante funciones SQL transaccionales (`abrir_turno`, `registrar_entrada`, `cotizar_salida`, `registrar_salida`, `cerrar_turno`): el navegador no puede insertar tiquetes ni pagos directamente.
+Las operaciones de caja se hacen solo mediante funciones SQL transaccionales (`abrir_turno`, `registrar_entrada`, `cotizar_salida`, `registrar_salida`, `registrar_conteo_turno`, `cerrar_turno`): el navegador no puede insertar tiquetes ni pagos directamente.
 
 Los tipos de TypeScript se generan desde PostgreSQL con `npm run db:types`.
 

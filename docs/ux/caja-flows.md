@@ -119,9 +119,18 @@ el estado real del servidor y evitar doble cobro.
    ver diferencias". El conteo queda fijo (solo lectura) y entonces la UI muestra el resumen del
    servidor (ventas por método, efectivo esperado) y la diferencia (`contado − esperado`) por
    método, con signo y color accesible (no solo color).
-   - _Pendiente:_ hoy el ocultamiento es de interfaz; `obtener_estado_caja` sigue enviando el
-     esperado al navegador. Para que sea un control fuerte, el servidor debe omitirlo para
-     cajeros y calcular las diferencias solo al cerrar.
+   - **Se aplica en el servidor.** Mientras el turno está abierto y no hay conteo, las funciones
+     de caja no envían ventas ni esperado a quien no es `admin`/`owner`
+     (`resumen.montos_ocultos = true`). "Registrar conteo" llama a `registrar_conteo_turno`, que
+     guarda el conteo una sola vez en `turno_conteos` (inmutable) y solo entonces devuelve el
+     esperado y las diferencias. Recargar la página muestra el conteo ya fijado.
+   - Un cajero no puede cerrar sin conteo registrado ni con cifras distintas a las guardadas
+     (`ZP023`). Así no puede probar montos hasta que desaparezca el aviso de diferencia.
+   - Si se cobra una salida después de contar, el cierre compara el conteo fijo contra el
+     esperado actualizado; la diferencia exige observación.
+   - Riesgo residual: RLS todavía deja al cajero leer `pagos` y `tickets` de su sede por la API;
+     sumarlos a mano revelaría el esperado. La app no los lee directo; restringirlos para el turno
+     abierto queda para el Sprint 2.
 3. Si hay diferencia distinta de cero, se exige una observación antes de confirmar.
 4. Al confirmar, el turno pasa a `closed` con hora UTC, conteos, diferencias y observación. El
    cierre y sus totales quedan **inmutables** (trigger/constraint en base de datos). Cualquier
@@ -131,7 +140,8 @@ el estado real del servidor y evitar doble cobro.
 
 **Errores:** si quedan tickets abiertos, se listan y se advierte (política por definir: el turno
 no se cierra con tickets abiertos salvo autorización de admin con motivo); fallo de red al
-cerrar → no asumir cierre exitoso, reintentar con idempotencia.
+registrar el conteo o al cerrar → no asumir éxito, mostrar el error y reintentar con el mismo
+`client_operation_id` (probado en `tests/components/caja-cierre.test.tsx`).
 
 ## Flujo 5 — Operación offline (Sprint 3)
 

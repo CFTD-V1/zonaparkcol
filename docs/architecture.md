@@ -81,13 +81,16 @@ suscripciones, pagos manuales y auditoría llegan en el Sprint 3.
   `registrar_salida` cierra el ticket en la misma transacción, así que no se puede cobrar dos
   veces (`ZP007`), y un índice único parcial impide dos tickets abiertos con la misma placa en
   una sede.
+- `turnos` 1—0..1 `turno_conteos`: conteo físico del arqueo a ciegas, registrado una sola vez
+  antes de revelar el esperado e inmutable por trigger.
 
 Reglas en base de datos:
 
 - Escritura solo mediante funciones `security definer` (`abrir_turno`, `registrar_entrada`,
-  `cotizar_salida`, `registrar_salida`, `cerrar_turno`, `obtener_estado_caja`,
-  `obtener_cupos_sede`). `authenticated` no tiene `INSERT` sobre turnos, tickets ni pagos.
-- Cada función valida rol y sede, y devuelve errores propios `ZP001`–`ZP022` que
+  `cotizar_salida`, `registrar_salida`, `registrar_conteo_turno`, `cerrar_turno`,
+  `obtener_estado_caja`, `obtener_cupos_sede`). `authenticated` no tiene `INSERT` sobre turnos,
+  tickets, pagos ni conteos.
+- Cada función valida rol y sede, y devuelve errores propios `ZP001`–`ZP023` que
   `src/modules/caja/errors.ts` traduce a mensajes en español.
 - El cobro se calcula en PostgreSQL (`private.calcular_cobro_ticket`) con enteros y la tarifa
   congelada; el cliente solo muestra la cotización.
@@ -96,6 +99,10 @@ Reglas en base de datos:
 - Triggers impiden `UPDATE`/`DELETE` de turnos cerrados, tickets cerrados y pagos, incluso para
   `service_role`.
 - Cobrar un valor distinto al calculado exige rol `admin`/`owner` (`ZP020`) y motivo.
+- Arqueo a ciegas: `private.turno_recibo_json` omite ventas y esperado (`montos_ocultos`) para
+  quien no es admin/owner mientras el turno está abierto sin conteo. Un cajero debe fijar el
+  conteo con `registrar_conteo_turno` antes de cerrar, y el cierre no acepta otras cifras
+  (`ZP023`).
 - Con el tenant `suspended` se bloquea la configuración, pero no las entradas, salidas ni cierres
   (regla de oro).
 
@@ -168,7 +175,8 @@ sincronización con resolución de conflictos y borrado de datos locales al cerr
 El Sprint 1 (operación de caja, shell `/app` y base PWA) está en revisión. Sigue:
 
 1. **Sprint 2:** pantallas de configuración (tipos de vehículo, tarifas, cupos, mensualidades),
-   reportes, arqueo a ciegas reforzado en servidor y división de `caja-salida.tsx`.
+   reportes, lectura de `pagos`/`tickets` del turno abierto restringida al cajero y división de
+   `caja-salida.tsx`.
 2. **Sprint 3:** panel super-admin: MRR, trials, cobros manuales, onboarding, auditoría e
    impersonación.
 3. **Sprint 4:** caja sin conexión con IndexedDB y cola idempotente.
