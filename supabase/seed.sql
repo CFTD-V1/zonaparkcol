@@ -1,0 +1,3 @@
+-- Datos de desarrollo para ZonaParkCol.
+-- Los usuarios de Auth y los datos demo se crean con `npm run db:seed`
+-- (scripts/seed.mjs) usando la API de administración de Supabase.
