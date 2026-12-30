@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { APP_TIMEZONE, formatDateTimeBogota } from "@/lib/dates";
+import { APP_TIMEZONE, formatDateTimeBogota, formatHoraBogota } from "@/lib/dates";
 
 describe("formatDateTimeBogota", () => {
   it("declara la zona horaria de Colombia como referencia de la app", () => {
@@ -39,4 +39,16 @@ describe("formatDateTimeBogota", () => {
       expect(() => formatDateTimeBogota(value)).toThrow(RangeError);
     },
   );
+});
+
+describe("formatHoraBogota", () => {
+  it("muestra la hora local de Colombia en formato de 24 horas", () => {
+    // 2026-12-30 13:05 UTC = 08:05 en Neiva.
+    expect(formatHoraBogota("2026-12-30T13:05:00.000Z")).toBe("08:05");
+    expect(formatHoraBogota("2026-12-30T04:59:00.000Z")).toBe("23:59");
+  });
+
+  it("rechaza fechas inválidas", () => {
+    expect(() => formatHoraBogota("no-es-una-fecha")).toThrow(RangeError);
+  });
 });

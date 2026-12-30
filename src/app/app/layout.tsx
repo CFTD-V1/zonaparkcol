@@ -2,6 +2,7 @@ import Link from "next/link";
 import { LogOut, ShieldCheck } from "lucide-react";
 
 import { Brand } from "@/components/brand";
+import { CajaQueryProvider } from "@/components/caja/query-provider";
 import { Button } from "@/components/ui/button";
 import { logoutAction } from "@/modules/identity/actions";
 import { isPlatformAdmin, requireSessionUser } from "@/modules/identity/queries";
@@ -12,9 +13,12 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
 
   return (
     <div className="bg-background flex min-h-dvh flex-col">
-      <div aria-hidden="true" className="parking-line h-1.5 w-full" />
+      <div aria-hidden="true" data-print-hide className="parking-line h-1.5 w-full" />
 
-      <header className="border-ink/10 bg-paper/95 sticky top-0 z-30 border-b backdrop-blur">
+      <header
+        data-print-hide
+        className="border-ink/10 bg-paper/95 sticky top-0 z-30 border-b backdrop-blur"
+      >
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
           <div className="flex items-center gap-4">
             <Brand href="/app" />
@@ -54,9 +58,11 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8 sm:px-8 sm:py-10">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-6 sm:px-8 sm:py-8">
+        <CajaQueryProvider>{children}</CajaQueryProvider>
+      </main>
 
-      <footer className="border-ink/10 border-t">
+      <footer data-print-hide className="border-ink/10 border-t">
         <div className="text-muted-foreground mx-auto flex w-full max-w-6xl flex-col gap-1 px-5 py-5 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-8">
           <span>ZonaParkCol · Panel del parqueadero</span>
           <span>Fechas en hora de Colombia (UTC−5) · Cobros en pesos colombianos</span>
