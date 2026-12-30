@@ -140,7 +140,7 @@ jobs:
       - name: Crear usuarios y datos demo
         run: npm run db:seed
 
-      - name: Pruebas E2E (landing, leads, roles y aislamiento)
+      - name: Pruebas E2E (landing, leads, roles, aislamiento y caja)
         run: npm run test:e2e
 
       - name: Detener Supabase

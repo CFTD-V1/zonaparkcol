@@ -149,7 +149,7 @@ cerrar → no asumir cierre exitoso, reintentar con idempotencia.
 - [ ] La tarifa se congela al entrar; cambiar tarifas luego no altera tickets abiertos.
 - [ ] El cálculo de cobro usa enteros COP y se prueba con casos límite (fracciones, cambio de
       hora, minutos exactos, mensualidad vigente).
-- [ ] La salida de un vehículo funciona con el tenant `suspended` (probado en pgTAP y E2E).
+- [x] La salida de un vehículo funciona con el tenant `suspended` (probado en pgTAP y E2E).
 - [ ] Las fechas se muestran en `America/Bogota` y las horas de cierre se definen en esa zona.
 - [ ] Entradas y salidas muestran estados de carga, error, vacío y éxito accesibles.
 - [ ] El tiquete digital incluye todos los datos exigidos y se puede imprimir.

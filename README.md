@@ -174,7 +174,7 @@ npm run test
 # Base de datos: RLS, restricciones y grants (requiere Supabase local)
 npm run db:test
 
-# E2E reales: landing, leads, login por roles, aislamiento y 404
+# E2E reales: landing, leads, login por roles, aislamiento, 404 y operación de caja
 # Requiere Supabase local activo, migraciones aplicadas y `npm run db:seed`
 npm run test:e2e
 
@@ -185,6 +185,7 @@ npm run verify
 - **Vitest** cubre dinero, fechas, sanitización de redirecciones, esquemas Zod, formularios y cotizador.
 - **pgTAP** cubre aislamiento entre tenants, permisos por rol, cajero limitado a su sede, super-admin sin acceso RLS, protección de `demo_requests` y privilegios de `anon`/`authenticated`.
 - **Playwright** corre contra un build de producción con Supabase local. El test de leads usa `service_role` en el proceso de pruebas para verificar y limpiar el registro creado.
+- **E2E de caja** (`tests/e2e/caja.spec.ts`): turno completo (abrir, entrada, cobro con cambio, tiquete, cierre a ciegas), placa inválida y duplicada, cajero sin acceso a otra sede u otro tenant, y regla de oro con el tenant suspendido. Turnos, tickets y pagos son inmutables y no se pueden borrar, así que cada prueba crea su propio parqueadero aislado (`tests/e2e/caja-fixtures.ts`) con tenant, sedes, tarifa y usuarios únicos: no dependen del orden, corren en paralelo y no tocan los datos demo.
 
 ## Seguridad
 

@@ -65,7 +65,7 @@ Estos controles están planificados y **no deben considerarse implementados** ha
 - [ ] **Protección de datos personales** acorde a la Ley 1581 de 2012 (Colombia): aviso de privacidad, finalidad, retención y canal de habeas data.
 - [ ] **Monitoreo y alertas** de errores, latencia, intentos de acceso fallidos y salud técnica.
 - [ ] **Revisión de amenazas y pentest** antes de manejar datos reales de parqueaderos.
-- [ ] **Pruebas E2E de la regla de suspensión** en cuanto exista el flujo de salida de vehículos.
+- [x] **Pruebas E2E de la regla de suspensión:** `tests/e2e/caja.spec.ts` cobra la salida y cierra el turno con el tenant `suspended` (además de pgTAP).
 
 ## Alcance y supuestos
 
