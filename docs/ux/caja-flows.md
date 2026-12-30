@@ -89,7 +89,13 @@ guardar en cola local y mostrar estado "pendiente de sincronizar".
 5. Se confirma el cobro: se crea el pago, se marca el ticket como `closed`, se libera el cupo y
    se genera el tiquete digital (pantalla + impresión 58/80 mm + envío opcional). El tiquete
    incluye placa, entrada, salida, duración, tarifa congelada, total, método y sede.
-6. Si la venta se cobra con un valor distinto al calculado, se requiere motivo y queda auditado.
+6. Cobrar un valor distinto al calculado ("Cobrar un valor distinto") es una decisión comercial:
+   solo la toma un `admin` u `owner` con su propio usuario, con motivo obligatorio (3–300
+   caracteres). El ticket guarda el total cobrado, el total calculado original y el motivo, y
+   `pagos.created_by` registra quién lo autorizó. A un cajero la UI no le ofrece la opción y le
+   indica que lo pida a un administrador; la base de datos lo rechaza igualmente (`ZP020`). La
+   regla se basa en el rol y no en el estado comercial, así que no bloquea salidas con el tenant
+   `suspended`.
 
 **Regla de suspensión:** si el tenant está `suspended`, este flujo y el cobro siguen disponibles
 para tickets abiertos. La UI no debe bloquear la salida ni impedir cerrar el turno.
@@ -103,10 +109,17 @@ el estado real del servidor y evitar doble cobro.
 
 **Objetivo:** que el cajero cuadre y que el cierre sea confiable e inmutable.
 
-1. "Cerrar turno" muestra el resumen calculado por el servidor: ventas por método de pago,
-   cantidad de vehículos, mensualidades cobradas, base inicial y **efectivo esperado en caja**.
-2. El cajero ingresa el conteo real por método (al menos efectivo). La UI muestra la diferencia
-   (`contado − esperado`) por método y total, con signo y color accesible (no solo color).
+1. **Arqueo a ciegas.** "Cerrar turno" muestra quién abrió, la apertura, la base inicial y la
+   cantidad de vehículos, pero **no** las ventas ni el efectivo esperado. Los campos de conteo
+   arrancan vacíos. Durante el turno, el cajero tampoco ve ventas ni esperado en la pantalla de
+   turno; `admin`/`owner` sí.
+2. El cajero ingresa el conteo real de cada método (0 si no hubo) y pulsa "Registrar conteo y
+   ver diferencias". El conteo queda fijo (solo lectura) y entonces la UI muestra el resumen del
+   servidor (ventas por método, efectivo esperado) y la diferencia (`contado − esperado`) por
+   método, con signo y color accesible (no solo color).
+   - _Pendiente:_ hoy el ocultamiento es de interfaz; `obtener_estado_caja` sigue enviando el
+     esperado al navegador. Para que sea un control fuerte, el servidor debe omitirlo para
+     cajeros y calcular las diferencias solo al cerrar.
 3. Si hay diferencia distinta de cero, se exige una observación antes de confirmar.
 4. Al confirmar, el turno pasa a `closed` con hora UTC, conteos, diferencias y observación. El
    cierre y sus totales quedan **inmutables** (trigger/constraint en base de datos). Cualquier
