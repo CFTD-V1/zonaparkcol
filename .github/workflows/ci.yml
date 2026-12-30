@@ -113,7 +113,14 @@ jobs:
         run: npm ci
 
       - name: Instalar Chromium de Playwright
-        run: npx playwright install --with-deps chromium
+        run: |
+          # En runners gestionados por GitHub hay sudo sin contraseña y se instalan
+          # las dependencias del sistema. En un runner ya aprovisionado se omiten.
+          if sudo -n true 2>/dev/null; then
+            npx playwright install --with-deps chromium
+          else
+            npx playwright install chromium
+          fi
 
       - name: Levantar Supabase local
         run: npx supabase start
