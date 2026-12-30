@@ -34,7 +34,8 @@ function Dato({
  * (esperado en vivo) y para el último turno cerrado (totales inmutables).
  *
  * `ocultarMontos` oculta ventas y efectivo esperado para el arqueo a ciegas: el cajero cuenta
- * la caja sin conocer el valor que debería dar.
+ * la caja sin conocer el valor que debería dar. Si el servidor ya omitió esos montos
+ * (`montos_ocultos`), también se ocultan aunque la prop no lo pida.
  */
 export function ResumenTurno({
   recibo,
@@ -45,6 +46,7 @@ export function ResumenTurno({
 }) {
   const { turno, resumen } = recibo;
   const abierto = turno.estado === "abierto";
+  const { ventas, esperado } = resumen;
 
   return (
     <section aria-label="Resumen del turno" className="space-y-4">
@@ -58,7 +60,7 @@ export function ResumenTurno({
         />
       </dl>
 
-      {ocultarMontos ? (
+      {ocultarMontos || !ventas || !esperado ? (
         <p className="border-ink/10 text-ink-soft rounded-xl border border-dashed px-4 py-3 text-xs leading-relaxed">
           Las ventas y el efectivo esperado se muestran después de registrar el conteo de la caja
           (arqueo a ciegas).
@@ -71,25 +73,23 @@ export function ResumenTurno({
               <div className="flex items-center justify-between gap-3 py-1.5">
                 <dt className="text-ink-soft">Efectivo</dt>
                 <dd className="text-ink font-semibold tabular-nums">
-                  {formatCop(resumen.ventas.efectivo)}
+                  {formatCop(ventas.efectivo)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-1.5">
                 <dt className="text-ink-soft">Transferencia</dt>
                 <dd className="text-ink font-semibold tabular-nums">
-                  {formatCop(resumen.ventas.transferencia)}
+                  {formatCop(ventas.transferencia)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-1.5">
                 <dt className="text-ink-soft">Otro medio</dt>
-                <dd className="text-ink font-semibold tabular-nums">
-                  {formatCop(resumen.ventas.otro)}
-                </dd>
+                <dd className="text-ink font-semibold tabular-nums">{formatCop(ventas.otro)}</dd>
               </div>
               <div className="border-ink/20 flex items-center justify-between gap-3 border-t-2 pt-2 pb-1">
                 <dt className="text-ink font-bold">Total ventas</dt>
                 <dd className="text-ink font-display text-base font-extrabold tabular-nums">
-                  {formatCop(resumen.total_ventas_cop)}
+                  {formatCop(resumen.total_ventas_cop ?? ventas.total)}
                 </dd>
               </div>
             </dl>
@@ -100,7 +100,7 @@ export function ResumenTurno({
               {abierto ? "Efectivo esperado en caja" : "Efectivo esperado al cierre"}
             </h3>
             <p className="font-display text-ink mt-2 text-3xl font-black tracking-[-0.03em] break-words tabular-nums">
-              {formatCop(resumen.esperado.efectivo)}
+              {formatCop(esperado.efectivo)}
             </p>
             <p className="text-ink-soft mt-1.5 text-xs leading-relaxed">
               Base {formatCop(turno.base_efectivo_cop)} + ventas en efectivo − devoluciones y

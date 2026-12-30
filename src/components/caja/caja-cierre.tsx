@@ -26,8 +26,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatDateTimeBogota } from "@/lib/dates";
 import { formatCop, parseCopInput } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { cerrarTurnoAction } from "@/modules/caja/actions";
-import { METODOS_ARQUEO, calcularDiferencias, formatearDiferencia } from "@/modules/caja/arqueo";
+import { cerrarTurnoAction, registrarConteoTurnoAction } from "@/modules/caja/actions";
+import { METODOS_ARQUEO, formatearDiferencia } from "@/modules/caja/arqueo";
 import { invocarCajaAction } from "@/modules/caja/hooks";
 import { nuevoIdOperacion } from "@/modules/caja/ids";
 import type { CajaErrorCode, TurnoRecibo } from "@/modules/caja/types";
@@ -40,18 +40,22 @@ export function CajaCierre() {
   const ultimoCerrado = estado.ultimo_turno_cerrado;
   const esAdmin = estado.es_admin;
 
-  const esperadoTurno = turno?.resumen.esperado;
-  const esperado = useMemo(
-    () => esperadoTurno ?? { efectivo: 0, transferencia: 0, otro: 0, total: 0 },
-    [esperadoTurno],
-  );
+  // Arqueo a ciegas: el servidor no envía ventas ni esperado al cajero hasta que fija su conteo
+  // con registrar_conteo_turno; desde ese momento el conteo no se puede cambiar. El estado
+  // "conteo registrado" viene del servidor, así que sobrevive a una recarga de la página.
+  const [reciboConteo, setReciboConteo] = useState<TurnoRecibo | null>(null);
+  const vista =
+    turno && !turno.resumen.conteo_registrado_at && reciboConteo?.turno.id === turno.turno.id
+      ? reciboConteo
+      : turno;
+  const conteoRegistrado = Boolean(vista?.resumen.conteo_registrado_at);
+  const contadoServidor = conteoRegistrado ? (vista?.resumen.contado ?? null) : null;
+  const esperado = conteoRegistrado ? (vista?.resumen.esperado ?? null) : null;
+  const diferencias = conteoRegistrado ? (vista?.resumen.diferencias ?? null) : null;
 
-  // Arqueo a ciegas: el cajero cuenta sin ver el esperado. Los campos arrancan vacíos y el
-  // esperado y las diferencias solo se muestran después de registrar el conteo, que queda fijo.
   const [contadoEfectivo, setContadoEfectivo] = useState("");
   const [contadoTransferencia, setContadoTransferencia] = useState("");
   const [contadoOtro, setContadoOtro] = useState("");
-  const [conteoRegistrado, setConteoRegistrado] = useState(false);
   const [observacion, setObservacion] = useState("");
   const [autorizarAbiertos, setAutorizarAbiertos] = useState(false);
   const [motivoAutorizacion, setMotivoAutorizacion] = useState("");
@@ -62,6 +66,7 @@ export function CajaCierre() {
   const [reciboCierre, setReciboCierre] = useState<TurnoRecibo | null>(null);
 
   const operacionRef = useRef<string | null>(null);
+  const operacionConteoRef = useRef<string | null>(null);
   const pendingRef = useRef(false);
 
   const contadoEfectivoParseado = useMemo(() => parseCopInput(contadoEfectivo), [contadoEfectivo]);
@@ -71,42 +76,20 @@ export function CajaCierre() {
   );
   const contadoOtroParseado = useMemo(() => parseCopInput(contadoOtro), [contadoOtro]);
 
-  const diferencias = useMemo(() => {
-    if (
-      !contadoEfectivoParseado.ok ||
-      !contadoTransferenciaParseado.ok ||
-      !contadoOtroParseado.ok
-    ) {
-      return null;
-    }
-    return calcularDiferencias(
-      {
-        efectivo: esperado.efectivo,
-        transferencia: esperado.transferencia,
-        otro: esperado.otro,
-      },
-      {
-        efectivo: contadoEfectivoParseado.value,
-        transferencia: contadoTransferenciaParseado.value,
-        otro: contadoOtroParseado.value,
-      },
-    );
-  }, [contadoEfectivoParseado, contadoTransferenciaParseado, contadoOtroParseado, esperado]);
+  const valorCampo = (metodo: "efectivo" | "transferencia" | "otro", local: string) =>
+    contadoServidor ? String(contadoServidor[metodo]) : local;
 
   const hayDiferencias =
-    conteoRegistrado &&
     diferencias !== null &&
     (diferencias.efectivo !== 0 || diferencias.transferencia !== 0 || diferencias.otro !== 0);
 
   const ticketsAbiertos = turno?.resumen.tickets_abiertos ?? [];
   const tieneAbiertos = ticketsAbiertos.length > 0;
 
-  const confirmarCierre = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (pendingRef.current || !turno) {
+  async function registrarConteo() {
+    if (!turno) {
       return;
     }
-
     if (!contadoEfectivoParseado.ok) {
       setErrorConteo(`Efectivo: ${contadoEfectivoParseado.error}`);
       return;
@@ -120,10 +103,51 @@ export function CajaCierre() {
       return;
     }
 
-    if (!conteoRegistrado) {
-      setConteoRegistrado(true);
-      setErrorConteo(null);
-      setErrorGeneral(null);
+    // Mismo id en cada reintento: si la red falla después de guardar, no se registra dos veces.
+    const clientOperationId = operacionConteoRef.current ?? nuevoIdOperacion();
+    operacionConteoRef.current = clientOperationId;
+
+    pendingRef.current = true;
+    setPending(true);
+    setErrorConteo(null);
+    setErrorGeneral(null);
+
+    const resultado = await invocarCajaAction(() =>
+      registrarConteoTurnoAction({
+        turnoId: turno.turno.id,
+        contadoEfectivoCop: contadoEfectivoParseado.value,
+        contadoTransferenciaCop: contadoTransferenciaParseado.value,
+        contadoOtroCop: contadoOtroParseado.value,
+        clientOperationId,
+      }),
+    );
+
+    pendingRef.current = false;
+    setPending(false);
+
+    if (!resultado.ok) {
+      setErrorGeneral({ code: resultado.code, message: resultado.message });
+      if (["ZP008", "ZP014", "ZP019"].includes(resultado.code)) {
+        operacionConteoRef.current = null;
+      }
+      if (["ZP001", "ZP021", "ZP023"].includes(resultado.code)) {
+        void refrescar();
+      }
+      return;
+    }
+
+    setReciboConteo(resultado.data);
+    void refrescar();
+  }
+
+  const confirmarCierre = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (pendingRef.current || !turno) {
+      return;
+    }
+
+    if (!conteoRegistrado || !contadoServidor) {
+      await registrarConteo();
       return;
     }
 
@@ -155,9 +179,9 @@ export function CajaCierre() {
     const resultado = await invocarCajaAction(() =>
       cerrarTurnoAction({
         turnoId: turno.turno.id,
-        contadoEfectivoCop: contadoEfectivoParseado.value,
-        contadoTransferenciaCop: contadoTransferenciaParseado.value,
-        contadoOtroCop: contadoOtroParseado.value,
+        contadoEfectivoCop: contadoServidor.efectivo,
+        contadoTransferenciaCop: contadoServidor.transferencia,
+        contadoOtroCop: contadoServidor.otro,
         observacion: observacion.trim() || null,
         autorizarTicketsAbiertos: autorizarAbiertos,
         motivoAutorizacion: motivoAutorizacion.trim() || null,
@@ -173,7 +197,7 @@ export function CajaCierre() {
       if (resultado.code === "ZP008" || resultado.code === "ZP014" || resultado.code === "ZP019") {
         operacionRef.current = null;
       }
-      if (["ZP001", "ZP007", "ZP008", "ZP010"].includes(resultado.code)) {
+      if (["ZP001", "ZP007", "ZP008", "ZP010", "ZP023"].includes(resultado.code)) {
         void refrescar();
       }
       return;
@@ -364,7 +388,7 @@ export function CajaCierre() {
               </h3>
               <p className="text-ink-soft mt-1 text-xs leading-relaxed">
                 {conteoRegistrado
-                  ? "Conteo registrado. Si hay diferencia respecto al esperado, escribe una observación antes de cerrar."
+                  ? "Conteo registrado y fijo: ya no se puede cambiar. Si hay diferencia respecto al esperado, escribe una observación antes de cerrar."
                   : "Ingresa cuánto contaste por cada método (0 si no hubo). El esperado se muestra después de registrar el conteo."}
               </p>
 
@@ -377,7 +401,7 @@ export function CajaCierre() {
                     id="contado-efectivo"
                     readOnly={conteoRegistrado}
                     aria-readonly={conteoRegistrado}
-                    value={contadoEfectivo}
+                    value={valorCampo("efectivo", contadoEfectivo)}
                     onChange={(e) => {
                       setContadoEfectivo(e.target.value);
                       setErrorConteo(null);
@@ -387,7 +411,7 @@ export function CajaCierre() {
                     autoComplete="off"
                     className="border-ink/20 focus-visible:border-ink h-12 rounded-xl bg-white font-mono text-xl font-bold tabular-nums"
                   />
-                  {conteoRegistrado ? (
+                  {esperado ? (
                     <p className="text-ink-soft text-[0.7rem]">
                       Esperado: {formatCop(esperado.efectivo)}
                     </p>
@@ -402,7 +426,7 @@ export function CajaCierre() {
                     id="contado-transferencia"
                     readOnly={conteoRegistrado}
                     aria-readonly={conteoRegistrado}
-                    value={contadoTransferencia}
+                    value={valorCampo("transferencia", contadoTransferencia)}
                     onChange={(e) => {
                       setContadoTransferencia(e.target.value);
                       setErrorConteo(null);
@@ -412,7 +436,7 @@ export function CajaCierre() {
                     autoComplete="off"
                     className="border-ink/20 focus-visible:border-ink h-12 rounded-xl bg-white font-mono text-xl font-bold tabular-nums"
                   />
-                  {conteoRegistrado ? (
+                  {esperado ? (
                     <p className="text-ink-soft text-[0.7rem]">
                       Esperado: {formatCop(esperado.transferencia)}
                     </p>
@@ -427,7 +451,7 @@ export function CajaCierre() {
                     id="contado-otro"
                     readOnly={conteoRegistrado}
                     aria-readonly={conteoRegistrado}
-                    value={contadoOtro}
+                    value={valorCampo("otro", contadoOtro)}
                     onChange={(e) => {
                       setContadoOtro(e.target.value);
                       setErrorConteo(null);
@@ -437,7 +461,7 @@ export function CajaCierre() {
                     autoComplete="off"
                     className="border-ink/20 focus-visible:border-ink h-12 rounded-xl bg-white font-mono text-xl font-bold tabular-nums"
                   />
-                  {conteoRegistrado ? (
+                  {esperado ? (
                     <p className="text-ink-soft text-[0.7rem]">
                       Esperado: {formatCop(esperado.otro)}
                     </p>
@@ -451,7 +475,7 @@ export function CajaCierre() {
                 </p>
               ) : null}
 
-              {conteoRegistrado && diferencias ? (
+              {diferencias ? (
                 <div
                   role="status"
                   aria-live="polite"
@@ -517,7 +541,11 @@ export function CajaCierre() {
             {errorGeneral ? (
               <Alert variant="destructive" className="border-destructive/35 bg-destructive/5">
                 <AlertTriangle aria-hidden="true" />
-                <AlertTitle>No se pudo cerrar el turno</AlertTitle>
+                <AlertTitle>
+                  {conteoRegistrado
+                    ? "No se pudo cerrar el turno"
+                    : "No se pudo registrar el conteo"}
+                </AlertTitle>
                 <AlertDescription className="text-ink-soft">
                   {errorGeneral.message}
                 </AlertDescription>
@@ -534,7 +562,7 @@ export function CajaCierre() {
               {pending ? (
                 <>
                   <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />
-                  Cerrando turno y registrando arqueo…
+                  {conteoRegistrado ? "Cerrando turno…" : "Registrando conteo…"}
                 </>
               ) : conteoRegistrado ? (
                 <>

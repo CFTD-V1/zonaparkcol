@@ -98,6 +98,18 @@ test.describe("Operación de caja", () => {
     await contarCaja(page, "53500", "0");
     await expect(page.getByText("Esperado: $53.500")).toBeVisible();
     await expect(page.getByLabel("Efectivo contado (COP)")).toHaveAttribute("readonly");
+
+    // El conteo quedó fijo en el servidor: recargar no permite volver a escribirlo.
+    await page.reload();
+    await expect(page.getByLabel("Efectivo contado (COP)")).toHaveValue("53500");
+    await expect(page.getByLabel("Efectivo contado (COP)")).toHaveAttribute("readonly");
+    const { data: conteo } = await createAdminClient()
+      .from("turno_conteos")
+      .select("contado_efectivo_cop, contado_transferencia_cop")
+      .eq("sede_id", parqueadero.sedeId)
+      .single();
+    expect(conteo).toEqual({ contado_efectivo_cop: 53_500, contado_transferencia_cop: 0 });
+
     await page.getByRole("button", { name: "Cerrar turno de forma inmutable" }).click();
     await expect(
       page.getByRole("heading", { name: "Comprobante de cierre inmutable" }),
@@ -137,6 +149,15 @@ test.describe("Operación de caja", () => {
       page.getByText("Entrada registrada: XYZ987 · Tiquete #1", { exact: true }),
     ).toBeVisible();
 
+    // Lector de código de barras: escribe como un teclado muy rápido y termina con Enter.
+    await page.goto(rutaSede(parqueadero, "caja"));
+    await page.getByLabel("Placa", { exact: true }).focus();
+    await page.keyboard.type("QWE456", { delay: 0 });
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByText("Entrada registrada: QWE456 · Tiquete #2", { exact: true }),
+    ).toBeVisible();
+
     await page.goto(rutaSede(parqueadero, "caja"));
     await page.getByLabel("Placa", { exact: true }).fill("XYZ987");
     await page.getByRole("button", { name: "Registrar entrada" }).click();
@@ -150,7 +171,8 @@ test.describe("Operación de caja", () => {
       .from("tickets")
       .select("id", { count: "exact", head: true })
       .eq("sede_id", parqueadero.sedeId);
-    expect(count).toBe(1);
+    // XYZ987 una sola vez (el duplicado se rechazó) más QWE456 del lector.
+    expect(count).toBe(2);
   });
 
   test("el cajero no puede operar otra sede ni ver datos de otro tenant", async ({ page }) => {

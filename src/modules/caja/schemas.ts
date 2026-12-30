@@ -102,6 +102,14 @@ export const registrarSalidaSchema = z
     }
   });
 
+export const registrarConteoTurnoSchema = z.object({
+  turnoId: uuid("El turno"),
+  contadoEfectivoCop: enteroCop("El conteo de efectivo"),
+  contadoTransferenciaCop: enteroCop("El conteo de transferencia").default(0),
+  contadoOtroCop: enteroCop("El conteo de otro medio").default(0),
+  clientOperationId: uuid("La operación"),
+});
+
 export const cerrarTurnoSchema = z
   .object({
     turnoId: uuid("El turno"),
@@ -141,4 +149,5 @@ export type AbrirTurnoInput = z.infer<typeof abrirTurnoSchema>;
 export type RegistrarEntradaInput = z.infer<typeof registrarEntradaSchema>;
 export type CotizarSalidaInput = z.infer<typeof cotizarSalidaSchema>;
 export type RegistrarSalidaInput = z.infer<typeof registrarSalidaSchema>;
+export type RegistrarConteoTurnoInput = z.infer<typeof registrarConteoTurnoSchema>;
 export type CerrarTurnoInput = z.infer<typeof cerrarTurnoSchema>;

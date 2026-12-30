@@ -23,8 +23,17 @@ function Dato({ etiqueta, valor }: { etiqueta: string; valor: string }) {
   );
 }
 
+const SIN_MONTOS = { efectivo: 0, transferencia: 0, otro: 0, total: 0 };
+
 export function ComprobanteCierre({ recibo }: { recibo: TurnoRecibo }) {
-  const { turno, sede, resumen } = recibo;
+  const { turno, sede } = recibo;
+  // Un turno cerrado siempre trae sus montos; los ceros solo protegen el tipo.
+  const resumen = {
+    ...recibo.resumen,
+    ventas: recibo.resumen.ventas ?? SIN_MONTOS,
+    esperado: recibo.resumen.esperado ?? SIN_MONTOS,
+    total_ventas_cop: recibo.resumen.total_ventas_cop ?? 0,
+  };
   const contado = resumen.contado;
   const diferencias = resumen.diferencias;
 

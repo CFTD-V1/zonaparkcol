@@ -6,6 +6,7 @@ import { ejecutarRpcCaja } from "./server";
 import {
   abrirTurnoSchema,
   cerrarTurnoSchema,
+  registrarConteoTurnoSchema,
   cotizarSalidaSchema,
   obtenerEstadoCajaSchema,
   registrarEntradaSchema,
@@ -137,6 +138,25 @@ export async function registrarSalidaAction(input: unknown): Promise<CajaResult<
     });
     return { data: data as unknown as TicketRecibo | null, error };
   }, "No pudimos registrar la salida y el cobro.");
+}
+
+/** Arqueo a ciegas: fija el conteo físico antes de que el servidor revele el esperado. */
+export async function registrarConteoTurnoAction(input: unknown): Promise<CajaResult<TurnoRecibo>> {
+  const parsed = registrarConteoTurnoSchema.safeParse(input);
+  if (!parsed.success) {
+    return errorValidacion(parsed.error);
+  }
+
+  return ejecutarRpcCaja<TurnoRecibo>(async (supabase) => {
+    const { data, error } = await supabase.rpc("registrar_conteo_turno", {
+      p_turno_id: parsed.data.turnoId,
+      p_contado_efectivo_cop: parsed.data.contadoEfectivoCop,
+      p_contado_transferencia_cop: parsed.data.contadoTransferenciaCop,
+      p_contado_otro_cop: parsed.data.contadoOtroCop,
+      p_client_operation_id: parsed.data.clientOperationId,
+    });
+    return { data: data as unknown as TurnoRecibo | null, error };
+  }, "No pudimos registrar el conteo.");
 }
 
 export async function cerrarTurnoAction(input: unknown): Promise<CajaResult<TurnoRecibo>> {

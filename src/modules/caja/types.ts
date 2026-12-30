@@ -81,14 +81,21 @@ export type TotalesPorMetodo = {
 };
 
 export type TurnoResumen = {
-  ventas: TotalesPorMetodo;
-  devoluciones_ajustes: TotalesPorMetodo;
-  esperado: TotalesPorMetodo;
+  /**
+   * Arqueo a ciegas: true cuando el servidor omitió ventas y esperado porque el turno está
+   * abierto, aún no hay conteo registrado y quien consulta no es admin/owner.
+   */
+  montos_ocultos: boolean;
+  /** Momento en que se fijó el conteo del arqueo; null si aún no se registra. */
+  conteo_registrado_at: string | null;
+  ventas: TotalesPorMetodo | null;
+  devoluciones_ajustes: TotalesPorMetodo | null;
+  esperado: TotalesPorMetodo | null;
   contado: TotalesPorMetodo | null;
   diferencias: TotalesPorMetodo | null;
   total_vehiculos: number;
   total_mensualidades: number;
-  total_ventas_cop: number;
+  total_ventas_cop: number | null;
   tickets_abiertos: TicketAbiertoResumen[];
 };
 
@@ -125,7 +132,7 @@ export type TurnoDatos = {
   diferencia_otro_cop: number | null;
   total_vehiculos: number;
   total_mensualidades: number;
-  total_ventas_cop: number;
+  total_ventas_cop: number | null;
   observacion: string | null;
   autorizo_tickets_abiertos: boolean;
   motivo_autorizacion: string | null;
@@ -240,6 +247,7 @@ export const CAJA_ERROR_CODES = [
   "ZP020",
   "ZP021",
   "ZP022",
+  "ZP023",
 ] as const;
 
 export type CajaDomainErrorCode = (typeof CAJA_ERROR_CODES)[number];

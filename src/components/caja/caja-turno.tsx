@@ -310,7 +310,7 @@ export function CajaTurno({ volver, placa }: { volver?: "salida"; placa?: string
                   <div className="border-ink/10 bg-background/70 rounded-xl border px-3.5 py-2.5">
                     <dt className="text-ink-soft text-xs">Total ventas</dt>
                     <dd className="text-ink mt-0.5 font-semibold tabular-nums">
-                      {formatCop(ultimoCerrado.resumen.total_ventas_cop)}
+                      {formatCop(ultimoCerrado.resumen.total_ventas_cop ?? 0)}
                     </dd>
                   </div>
                   <div className="border-ink/10 bg-background/70 rounded-xl border px-3.5 py-2.5">
