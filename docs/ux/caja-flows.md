@@ -66,6 +66,8 @@ base), carga (deshabilitado), error de red (reintentar; si está offline, guarda
    placa, tipo, sede, turno, hora de entrada (UTC), tarifa congelada (copia), estado `open` y
    `client_operation_id` idempotente.
 4. Se muestra confirmación grande con placa, hora local, tarifa congelada y número de ticket.
+   El número es **consecutivo por sede** (#1, #2, …), sin huecos ni repetidos; nunca refleja la
+   actividad de otras sedes ni de otros clientes.
    Si la sede maneja cupos por tipo, se descuenta el cupo disponible.
 5. Si la placa ya tiene un ticket abierto en la sede, se bloquea la entrada y se muestra el
    ticket existente con opción "Ir a la salida".

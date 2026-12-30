@@ -8,7 +8,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, private;
 
-select plan(99);
+select plan(104);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (como postgres, que bypassa RLS)
@@ -1261,6 +1261,56 @@ select throws_ok(
   'ZP008',
   null,
   'reutilizar un client_operation_id de entrada en otra sede se rechaza'
+);
+
+-- ---------------------------------------------------------------------------
+-- Numeración de tiquetes por sede
+-- ---------------------------------------------------------------------------
+
+select throws_ok(
+  $$ select ultimo_numero from private.sede_ticket_contadores $$,
+  '42501',
+  null,
+  'un usuario autenticado no puede leer los contadores internos de tiquetes'
+);
+
+reset role;
+
+select ok(
+  (select count(distinct sede_id) >= 2 from public.tickets),
+  'hay tiquetes en al menos dos sedes para comparar la numeración'
+);
+
+select is(
+  (
+    select count(*)::int
+    from (
+      select sede_id
+      from public.tickets
+      group by sede_id
+      having min(numero) <> 1
+        or max(numero) <> count(*)
+        or count(distinct numero) <> count(*)
+    ) sedes_con_huecos
+  ),
+  0,
+  'cada sede numera sus tiquetes de forma consecutiva desde 1, sin huecos ni repetidos'
+);
+
+select is(
+  (select ultimo_numero from private.sede_ticket_contadores
+   where sede_id = 'a1000000-0000-4000-8000-000000000002'),
+  (select max(numero) from public.tickets
+   where sede_id = 'a1000000-0000-4000-8000-000000000002'),
+  'una entrada rechazada no consume número: el contador coincide con el último tiquete'
+);
+
+select throws_ok(
+  $$ update public.tickets set numero = 999
+     where id = 'd1000000-0000-4000-8000-000000000002' $$,
+  'ZP022',
+  null,
+  'el número de un tiquete no se puede modificar'
 );
 
 select * from finish();

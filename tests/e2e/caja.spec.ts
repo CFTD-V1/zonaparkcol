@@ -45,7 +45,9 @@ test.describe("Operación de caja", () => {
     await page.goto(rutaSede(parqueadero, "caja"));
     await page.getByLabel("Placa", { exact: true }).fill("abc 123");
     await page.getByRole("button", { name: "Registrar entrada" }).click();
-    await expect(page.getByText(/^Entrada registrada: ABC123 · Tiquete #\d+$/)).toBeVisible();
+    await expect(
+      page.getByText("Entrada registrada: ABC123 · Tiquete #1", { exact: true }),
+    ).toBeVisible();
 
     // Salida: buscar la placa, cobrar en efectivo y ver el cambio.
     await page.goto(rutaSede(parqueadero, "salida"));
@@ -57,7 +59,9 @@ test.describe("Operación de caja", () => {
     await page.getByRole("button", { name: "Confirmar cobro de $3.500" }).click();
 
     // Tiquete digital con los datos exigidos y opción de imprimir.
-    await expect(page.getByRole("heading", { name: /^Tiquete #\d+ · ABC123$/ })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Tiquete #1 · ABC123", exact: true }),
+    ).toBeVisible();
     await expect(page.getByText("Tarifa congelada al entrar")).toBeVisible();
     await page.evaluate(() => {
       window.print = () => document.body.setAttribute("data-impreso", "si");
@@ -106,7 +110,10 @@ test.describe("Operación de caja", () => {
 
     await placa.fill("XYZ987");
     await page.getByRole("button", { name: "Registrar entrada" }).click();
-    await expect(page.getByText(/Entrada registrada: XYZ987/)).toBeVisible();
+    // La numeración es por sede: el primer tiquete de esta sede es el #1.
+    await expect(
+      page.getByText("Entrada registrada: XYZ987 · Tiquete #1", { exact: true }),
+    ).toBeVisible();
 
     await page.goto(rutaSede(parqueadero, "caja"));
     await page.getByLabel("Placa", { exact: true }).fill("XYZ987");
@@ -153,7 +160,9 @@ test.describe("Operación de caja", () => {
 
     await page.getByRole("radio", { name: /Transferencia/ }).click();
     await page.getByRole("button", { name: "Confirmar cobro de $3.500" }).click();
-    await expect(page.getByRole("heading", { name: /^Tiquete #\d+ · SUS123$/ })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Tiquete #1 · SUS123", exact: true }),
+    ).toBeVisible();
 
     await page.goto(rutaSede(parqueadero, "cierre"));
     await contarCaja(page, "50000", "3500");

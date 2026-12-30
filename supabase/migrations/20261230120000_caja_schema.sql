@@ -238,7 +238,9 @@ create index turnos_cajero_id_idx on public.turnos (cajero_id);
 
 create table public.tickets (
   id uuid primary key default gen_random_uuid(),
-  numero bigint generated always as identity unique,
+  -- Consecutivo por sede (#1, #2, …). El trigger tickets_asignar_numero lo asigna siempre
+  -- (ignora cualquier valor enviado); el default solo evita exigirlo al insertar.
+  numero bigint not null default 0 check (numero > 0),
   tenant_id uuid not null references public.tenants (id) on delete restrict,
   sede_id uuid not null,
   turno_entrada_id uuid not null,
@@ -277,6 +279,7 @@ create table public.tickets (
     references public.turnos (id, sede_id)
     on delete restrict,
   constraint tickets_id_sede_key unique (id, sede_id),
+  constraint tickets_sede_numero_key unique (sede_id, numero),
   constraint tickets_tarifa_snapshot_check check (
     jsonb_typeof(tarifa) = 'object'
     and tarifa ? 'precio_primer_tramo_cop'
@@ -318,6 +321,32 @@ create table public.tickets (
 
 comment on table public.tickets is
   'Ticket de vehículo. Guarda la tarifa congelada al entrar; al cerrar registra total y hora de salida.';
+
+-- Numeración de tiquetes por sede. Una secuencia global expondría a cada cliente el volumen
+-- de toda la plataforma y haría que el primer tiquete de una sede no fuera el #1.
+-- El contador vive en `private` (no expuesto por la API) y se incrementa en la misma
+-- transacción que el insert: si la entrada falla, el número se revierte (sin huecos), y dos
+-- cajas simultáneas se serializan sobre la fila del contador (sin duplicados).
+create table private.sede_ticket_contadores (
+  sede_id uuid primary key references public.sedes (id) on delete cascade,
+  ultimo_numero bigint not null default 0 check (ultimo_numero >= 0)
+);
+
+create or replace function private.asignar_numero_ticket()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into private.sede_ticket_contadores as c (sede_id, ultimo_numero)
+  values (new.sede_id, 1)
+  on conflict (sede_id) do update set ultimo_numero = c.ultimo_numero + 1
+  returning c.ultimo_numero into new.numero;
+
+  return new;
+end;
+$$;
 
 create unique index tickets_placa_abierta_por_sede_key
   on public.tickets (sede_id, placa)
@@ -533,6 +562,10 @@ create trigger turnos_immutable_guard
   before update or delete on public.turnos
   for each row execute function private.turnos_immutable();
 
+create trigger tickets_asignar_numero
+  before insert on public.tickets
+  for each row execute function private.asignar_numero_ticket();
+
 create trigger tickets_immutable_guard
   before update or delete on public.tickets
   for each row execute function private.tickets_immutable();
@@ -650,6 +683,8 @@ grant execute on function private.is_active_tenant_admin(uuid) to authenticated,
 
 revoke all on function private.turnos_immutable() from public, anon, authenticated;
 revoke all on function private.tickets_immutable() from public, anon, authenticated;
+revoke all on function private.asignar_numero_ticket() from public, anon, authenticated;
+revoke all on table private.sede_ticket_contadores from public, anon, authenticated;
 revoke all on function private.pagos_immutable() from public, anon, authenticated;
 
 -- El dueño puede editar los datos de contacto de su tenant, pero no su estado

@@ -492,7 +492,7 @@ export type Database = {
           estado?: Database["public"]["Enums"]["estado_ticket"];
           id?: string;
           motivo_excepcion?: string | null;
-          numero?: never;
+          numero?: number;
           placa: string;
           salida_at?: string | null;
           sede_id: string;
@@ -515,7 +515,7 @@ export type Database = {
           estado?: Database["public"]["Enums"]["estado_ticket"];
           id?: string;
           motivo_excepcion?: string | null;
-          numero?: never;
+          numero?: number;
           placa?: string;
           salida_at?: string | null;
           sede_id?: string;
