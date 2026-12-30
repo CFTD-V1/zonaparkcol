@@ -34,22 +34,23 @@ El proyecto está en preproducción. Solo la rama `main` recibe correcciones de 
 
 ## Controles implementados (Sprint 0)
 
-| Control                              | Implementación                                                                                                                                                                   |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Aislamiento multi-tenant             | RLS activado en todas las tablas de negocio (`tenants`, `sedes`, `memberships`, `profiles`, `platform_admins`, `demo_requests`), con grants explícitos y denegación por defecto. |
-| Roles separados                      | `owner`, `admin`, `cashier` y super-admin de plataforma. El cajero requiere sede (`memberships_cashier_requires_sede`).                                                          |
-| Super-admin sin puerta trasera RLS   | `platform_admins` no obtiene acceso a filas de clientes por RLS; cada admin solo puede verificar su propia condición.                                                            |
-| Funciones privilegiadas encapsuladas | Esquema `private` no expuesto por PostgREST, `security definer`, `set search_path = ''`, referencias calificadas y `(select auth.uid())`.                                        |
-| Captación de leads                   | `anon` y `authenticated` solo pueden insertar columnas públicas en `demo_requests`; no pueden leer, editar ni fijar `status`. Honeypot contra bots.                              |
-| Autenticación                        | Supabase Auth con cookies `@supabase/ssr`; `getUser()` valida contra Auth en cada request; errores de login genéricos para no enumerar cuentas.                                  |
-| Autorización en servidor             | `requireSessionUser()` y `requirePlatformAdmin()` en el Data Access Layer; `/app` y `/admin` verifican sesión y rol, no confían en la UI.                                        |
-| Validación de entrada                | Esquemas Zod en servidor para login y solicitudes de demo; normalización de datos antes de persistir.                                                                            |
-| Redirecciones seguras                | `sanitizeNextPath()` solo acepta rutas internas; bloquea URLs absolutas, `//`, esquemas y caracteres de control.                                                                 |
-| Secretos                             | `.env*` ignorado por Git (salvo `.env.example`); `SUPABASE_SERVICE_ROLE_KEY` aislado en `src/lib/env.server.ts` con `server-only`; el seed rechaza URLs que no sean locales.     |
-| Headers HTTP                         | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` y `Cross-Origin-Opener-Policy`; `poweredByHeader: false`.                    |
-| Dependencias                         | `npm audit --audit-level=high` en CI y actualizaciones semanales con Dependabot. Versiones fijadas en `package-lock.json`.                                                       |
-| CI                                   | Formato, lint, tipos, unitarias, build, pgTAP, seed idempotente y E2E antes de fusionar a `main`.                                                                                |
-| Pruebas de seguridad                 | pgTAP de acceso cruzado entre tenants, cajeros, usuarios sin membresía, `anon` y super-admin; E2E de login y aislamiento visual por rol.                                         |
+| Control                              | Implementación                                                                                                                                                                                  |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Aislamiento multi-tenant             | RLS activado en todas las tablas de negocio (`tenants`, `sedes`, `memberships`, `profiles`, `platform_admins`, `demo_requests`), con grants explícitos y denegación por defecto.                |
+| Roles separados                      | `owner`, `admin`, `cashier` y super-admin de plataforma. El cajero requiere sede (`memberships_cashier_requires_sede`).                                                                         |
+| Super-admin sin puerta trasera RLS   | `platform_admins` no obtiene acceso a filas de clientes por RLS; cada admin solo puede verificar su propia condición.                                                                           |
+| Funciones privilegiadas encapsuladas | Esquema `private` no expuesto por PostgREST, `security definer`, `set search_path = ''`, referencias calificadas y `(select auth.uid())`.                                                       |
+| Captación de leads                   | `anon` y `authenticated` solo pueden insertar columnas públicas en `demo_requests`; no pueden leer, editar ni fijar `status`. Honeypot contra bots.                                             |
+| Autenticación                        | Supabase Auth con cookies `@supabase/ssr`; `getUser()` valida contra Auth en cada request; errores de login genéricos para no enumerar cuentas.                                                 |
+| Autorización en servidor             | `requireSessionUser()` y `requirePlatformAdmin()` en el Data Access Layer; `/app` y `/admin` verifican sesión y rol, no confían en la UI.                                                       |
+| Validación de entrada                | Esquemas Zod en servidor para login y solicitudes de demo; normalización de datos antes de persistir.                                                                                           |
+| Redirecciones seguras                | `sanitizeNextPath()` solo acepta rutas internas; bloquea URLs absolutas, `//`, esquemas y caracteres de control.                                                                                |
+| Secretos                             | `.env*` ignorado por Git (salvo `.env.example`); `SUPABASE_SERVICE_ROLE_KEY` aislado en `src/lib/env.server.ts` con `server-only`; el seed rechaza URLs que no sean locales.                    |
+| Headers HTTP                         | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` y `Cross-Origin-Opener-Policy`; `poweredByHeader: false`.                                   |
+| Dependencias                         | `npm audit --audit-level=high` en CI y actualizaciones semanales con Dependabot. Versiones fijadas en `package-lock.json`.                                                                      |
+| CI                                   | Formato, lint, tipos, unitarias, build, pgTAP, seed idempotente y E2E antes de fusionar a `main`.                                                                                               |
+| PWA / service worker                 | `public/sw.js` no intercepta peticiones que no sean `GET`, otros orígenes (Supabase) ni payloads RSC, y nunca guarda HTML autenticado; solo assets públicos y páginas públicas. Probado en E2E. |
+| Pruebas de seguridad                 | pgTAP de acceso cruzado entre tenants, cajeros, usuarios sin membresía, `anon` y super-admin; E2E de login y aislamiento visual por rol.                                                        |
 
 ## Pendientes obligatorios antes de producción
 

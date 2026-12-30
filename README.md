@@ -164,6 +164,7 @@ Estas credenciales son públicas y exclusivamente para desarrollo local. Nunca u
 | `npm run db:test`      | Pruebas pgTAP.                                                                            |
 | `npm run db:seed`      | Crea/actualiza usuarios Auth y datos demo (requiere `.env.local` o variables de entorno). |
 | `npm run db:types`     | Regenera `src/types/database.types.ts` desde la base local.                               |
+| `npm run pwa:icons`    | Regenera los íconos de la PWA desde la marca (`scripts/generate-icons.mjs`).              |
 
 ## Pruebas
 

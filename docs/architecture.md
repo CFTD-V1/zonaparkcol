@@ -83,6 +83,40 @@ Ver `SECURITY.md` para el estado de controles y cómo reportar vulnerabilidades.
 - Textos de UI en español (es-CO); nombres de código y commits en inglés o español técnico
   consistente.
 
+## PWA y caché (Sprint 1)
+
+La app es instalable (manifest en `src/app/manifest.ts`, íconos en `public/icons/` generados con
+`npm run pwa:icons`) y registra un service worker propio (`public/sw.js`) solo en producción.
+El Sprint 1 deja la base; la operación de caja sin conexión llega en el Sprint 4.
+
+| Petición                                                   | Estrategia                                                     |
+| ---------------------------------------------------------- | -------------------------------------------------------------- |
+| No `GET` (Server Actions, cobros, cierres)                 | No se intercepta: siempre va a la red.                         |
+| Otro origen (Supabase API y Auth)                          | No se intercepta.                                              |
+| Payload RSC (`RSC: 1` o `?_rsc=`)                          | No se intercepta: puede traer datos del usuario.               |
+| `/_next/static/*` e íconos (públicos y versionados)        | Caché primero, red como respaldo.                              |
+| Navegación a `/` y `/offline` (páginas públicas estáticas) | Red primero; sin conexión, copia en caché.                     |
+| Navegación a `/app`, `/admin`, `/login` y demás            | Red primero; sin conexión, página `/offline`. Nunca se guarda. |
+
+Decisiones:
+
+- **No se guarda HTML autenticado.** Las páginas de `/app` incluyen datos de la caja; guardarlas
+  dejaría información en el equipo de la caseta después de cerrar sesión. Sin conexión se
+  muestra `/offline`, una página estática sin datos ni JavaScript que explica qué hacer.
+- **Precache en la instalación:** `/`, `/offline`, el manifest, los íconos y los assets de
+  `/_next/static` que referencian esas dos páginas.
+- **Actualización segura:** sin `skipWaiting`. Una versión nueva del service worker espera a
+  que se cierren las pestañas, para no cambiar assets en medio de un cobro. Al activarse borra
+  las cachés `zonaparkcol-*` de versiones anteriores (constante `VERSION` en `public/sw.js`).
+- `/sw.js` se sirve con `Cache-Control: no-store` y una CSP propia (`default-src 'self'`), y
+  queda fuera del `proxy` (no consulta la sesión).
+- `experimental.useOffline` de Next.js (reintento automático de Server Actions) no se activa:
+  cambiaría el manejo de errores de red de la caja. Se evaluará en el Sprint 4.
+
+**Pendiente para el Sprint 4:** shell de caja estático que cargue sin red, catálogos (tarifas,
+tipos de vehículo, mensualidades) en IndexedDB, cola de operaciones con `client_operation_id`,
+sincronización con resolución de conflictos y borrado de datos locales al cerrar sesión.
+
 ## Entornos y despliegue
 
 - **Local:** Supabase CLI + Docker (`supabase start`), Next.js dev, seed demo.

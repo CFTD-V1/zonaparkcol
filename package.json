@@ -21,7 +21,8 @@
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
     "db:seed": "node --env-file-if-exists=.env.local scripts/seed.mjs",
-    "db:types": "supabase gen types typescript > src/types/database.types.ts && prettier --write --ignore-path /dev/null src/types/database.types.ts"
+    "db:types": "supabase gen types typescript > src/types/database.types.ts && prettier --write --ignore-path /dev/null src/types/database.types.ts",
+    "pwa:icons": "node scripts/generate-icons.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

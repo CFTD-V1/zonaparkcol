@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Geist, Geist_Mono } from "next/font/google";
 
+import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
 import { cn } from "@/lib/utils";
 
 import "./globals.css";
@@ -17,6 +18,11 @@ export const metadata: Metadata = {
   description:
     "Controla entradas, salidas, cupos, mensualidades y turnos de caja de tu parqueadero, incluso cuando se cae el internet. 30 días gratis y luego $79.999 COP al mes por sede.",
   applicationName: "ZonaParkCol",
+  appleWebApp: {
+    capable: true,
+    title: "ZonaParkCol",
+    statusBarStyle: "default",
+  },
   keywords: [
     "parqueaderos",
     "Neiva",
@@ -36,7 +42,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f5f0e6",
+  themeColor: "#f7f3e9",
   colorScheme: "light",
 };
 
@@ -46,7 +52,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="es-CO"
       className={cn("font-sans", geist.variable, archivo.variable, geistMono.variable)}
     >
-      <body className="min-h-dvh">{children}</body>
+      <body className="min-h-dvh">
+        {children}
+        <ServiceWorkerRegister />
+      </body>
     </html>
   );
 }
