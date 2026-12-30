@@ -32,7 +32,7 @@ El proyecto está en preproducción. Solo la rama `main` recibe correcciones de 
 4. **Auditoría inmutable.** Las operaciones sensibles no se pueden reescribir ni borrar.
 5. **Secretos fuera del código.** Solo `.env.example` se versiona. Las llaves de producción viven en el gestor de secretos del proveedor.
 
-## Controles implementados (Sprint 0)
+## Controles implementados (Sprint 0 y Sprint 1)
 
 | Control                              | Implementación                                                                                                                                                                                  |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -50,6 +50,10 @@ El proyecto está en preproducción. Solo la rama `main` recibe correcciones de 
 | Dependencias                         | `npm audit --audit-level=high` en CI y actualizaciones semanales con Dependabot. Versiones fijadas en `package-lock.json`.                                                                      |
 | CI                                   | Formato, lint, tipos, unitarias, build, pgTAP, seed idempotente y E2E antes de fusionar a `main`.                                                                                               |
 | PWA / service worker                 | `public/sw.js` no intercepta peticiones que no sean `GET`, otros orígenes (Supabase) ni payloads RSC, y nunca guarda HTML autenticado; solo assets públicos y páginas públicas. Probado en E2E. |
+| Caja: escritura controlada           | `authenticated` no puede insertar turnos, tickets ni pagos; solo funciones `security definer` con `search_path = ''` que validan rol, sede y turno abierto. Probado en pgTAP.                   |
+| Caja: inmutabilidad                  | Triggers bloquean `UPDATE`/`DELETE` de turnos cerrados, tickets cerrados y pagos, incluso para `service_role`. El número de tiquete no se puede cambiar.                                        |
+| Caja: idempotencia                   | `client_operation_id` único: un reintento devuelve el resultado original y reutilizarlo en otro ticket o sede se rechaza.                                                                       |
+| Caja: cobro con valor distinto       | Solo `admin`/`owner` (`ZP020`), con motivo auditado en el ticket y `created_by` en el pago.                                                                                                     |
 | Pruebas de seguridad                 | pgTAP de acceso cruzado entre tenants, cajeros, usuarios sin membresía, `anon` y super-admin; E2E de login y aislamiento visual por rol.                                                        |
 
 ## Pendientes obligatorios antes de producción
@@ -66,6 +70,7 @@ Estos controles están planificados y **no deben considerarse implementados** ha
 - [ ] **Protección de datos personales** acorde a la Ley 1581 de 2012 (Colombia): aviso de privacidad, finalidad, retención y canal de habeas data.
 - [ ] **Monitoreo y alertas** de errores, latencia, intentos de acceso fallidos y salud técnica.
 - [ ] **Revisión de amenazas y pentest** antes de manejar datos reales de parqueaderos.
+- [ ] **Arqueo a ciegas en el servidor:** la UI oculta el efectivo esperado al cajero, pero `obtener_estado_caja` todavía lo devuelve; debe omitirlo para el rol `cashier` hasta registrar el conteo.
 - [x] **Pruebas E2E de la regla de suspensión:** `tests/e2e/caja.spec.ts` cobra la salida y cierra el turno con el tenant `suspended` (además de pgTAP).
 
 ## Alcance y supuestos

@@ -2,7 +2,7 @@
 
 **Gestión de parqueaderos para Neiva y el Huila.** Entradas, salidas, cupos, mensualidades y turnos de caja en un solo lugar, con operación pensada para seguir funcionando cuando se cae el internet.
 
-> **Estado:** Sprint 0 (fundaciones) completado. La landing pública, la autenticación por roles, el aislamiento multi-parqueadero con RLS y la base de pruebas/CI están listos. La operación de caja (vehículos, tarifas, tickets y turnos) se construye en el Sprint 1.
+> **Estado:** Sprint 0 (fundaciones) completado y Sprint 1 (operación de caja) en revisión. Ya se puede abrir turno, registrar entradas, cobrar salidas con tiquete digital y cerrar el turno con arqueo a ciegas, todo con aislamiento por sede en base de datos. La app es instalable como PWA. Las pantallas para configurar tarifas y mensualidades llegan en el Sprint 2.
 
 ![Landing pública de ZonaParkCol](docs/screenshots/landing-desktop.png)
 
@@ -26,7 +26,7 @@ El producto está pensado para dueños, administradores y cajeros de parqueadero
 | Sprint | Alcance                                                                                    | Estado      |
 | ------ | ------------------------------------------------------------------------------------------ | ----------- |
 | 0      | Fundaciones: stack, CI, identidad, tenancy con RLS, landing pública, leads, pruebas y docs | Completado  |
-| 1      | Operación de caja: tarifas, vehículos, entradas, salidas/cobro, turnos inmutables y cupos  | Siguiente   |
+| 1      | Operación de caja: tarifas, vehículos, entradas, salidas/cobro, turnos inmutables y cupos  | En revisión |
 | 2      | Mensualidades, reportes, arqueo de caja y panel del parqueadero completo                   | Planificado |
 | 3      | Panel super-admin: MRR, trials, cobros manuales, auditoría, 2FA e impersonación auditada   | Planificado |
 | 4      | PWA offline: IndexedDB, cola idempotente y sincronización con resolución de conflictos     | Planificado |
@@ -39,14 +39,23 @@ El producto está pensado para dueños, administradores y cajeros de parqueadero
 - **Autenticación** con correo y contraseña vía Supabase Auth y cookies `@supabase/ssr`.
 - **Roles y aislamiento:** super-admin de plataforma, dueño, administrador de sede y cajero. RLS y privilegios explícitos en todas las tablas; el cajero solo ve su sede y cada tenant solo ve lo suyo.
 - **Paneles protegidos:** `/app` (parqueadero) y `/admin` (plataforma) con verificación en servidor y estado vacío/placeholder honesto.
+- **Caja por sede** (`/app/sedes/[sedeId]`): abrir turno con base de efectivo, registrar entradas con validación de placa colombiana y control de cupos, buscar el vehículo y cobrar la salida (efectivo con cambio, transferencia o mensualidad vigente) y cerrar el turno.
+- **Tarifa congelada:** cada tiquete guarda la tarifa vigente al entrar; el cobro se calcula en PostgreSQL con enteros COP (primer tramo, tramos siguientes y minutos de gracia).
+- **Tiquete digital** numerado por sede, imprimible en 58 u 80 mm.
+- **Cobro con valor distinto** solo para administrador o dueño, con motivo obligatorio y auditado.
+- **Cierre de turno inmutable con arqueo a ciegas:** el cajero cuenta la caja antes de ver el valor esperado; una diferencia exige observación. Turnos cerrados, tiquetes cerrados y pagos no se pueden modificar ni borrar.
+- **Operaciones idempotentes** (`client_operation_id`): un doble clic o un reintento por mala señal no duplica entradas ni cobros.
+- **PWA instalable** con página "Sin conexión"; el service worker nunca guarda datos de la caja.
 - **Página 404 de marca** y metadatos SEO.
 - **Calidad:** formato, lint, TypeScript estricto, pruebas unitarias/de componentes, pgTAP, E2E y CI.
 
 ### Lo que aún no existe
 
-- Registro de vehículos, tarifas, tickets, cobros, turnos, cupos y mensualidades (Sprint 1–2).
+- Pantallas para crear y editar tipos de vehículo, tarifas, cupos y mensualidades: hoy se cargan con el seed (Sprint 2).
+- Reportes por día y por método de pago (Sprint 2).
+- Arqueo a ciegas reforzado en el servidor: la pantalla oculta el esperado, pero `obtener_estado_caja` todavía lo envía al navegador del cajero (Sprint 2).
 - Panel super-admin con métricas reales, cobros manuales, 2FA, auditoría e impersonación (Sprint 3).
-- Service worker, caché offline y cola de sincronización (Sprint 4).
+- Operación de caja sin conexión: IndexedDB y cola de sincronización (Sprint 4).
 - Despliegue a producción, backups con restauración probada, rate limiting de producción y HSTS (Sprint 5). Ver [SECURITY.md](SECURITY.md).
 
 ## Stack
@@ -64,10 +73,11 @@ El producto está pensado para dueños, administradores y cajeros de parqueadero
 Monolito modular. La landing es pública; `/app` y `/admin` requieren sesión. `src/proxy.ts` (convención de Next.js 16) refresca la sesión y hace protección optimista de rutas; la autorización real vive en el servidor y en RLS.
 
 ```text
-Navegador (futuro PWA)
+Navegador (PWA instalable)
   ├── /                    Landing pública ── Server Action ──▶ demo_requests (INSERT anon vía RLS)
   ├── /login               Supabase Auth con cookies @supabase/ssr
-  ├── /app                 Panel del parqueadero (dueño/admin/cajero) ── JWT del usuario + RLS
+  ├── /app                 Selector de sede ──▶ /app/sedes/[id]/(turno|caja|salida|cierre)
+  │                        Funciones SQL de caja con el JWT del usuario + RLS
   └── /admin               Panel de plataforma (super-admin)
 ```
 
@@ -84,6 +94,14 @@ Navegador (futuro PWA)
 - `memberships` — usuario ↔ tenant con rol (`owner`, `admin`, `cashier`); el cajero siempre tiene una sede asignada.
 - `platform_admins` — super-admins de ZonaParkCol, sin acceso por RLS a datos de clientes.
 - `demo_requests` — solicitudes de demo de la landing.
+- `tipos_vehiculo` — carro, moto, etc. por sede, con su cupo.
+- `tarifas` — reglas de cobro por tipo de vehículo (primer tramo, tramos siguientes, gracia), con vigencia.
+- `mensualidades` — placas con plan mensual vigente por sede.
+- `turnos` — apertura y cierre de caja por sede (máximo uno abierto); inmutable al cerrar.
+- `tickets` — cada estadía, con número consecutivo por sede y la tarifa congelada al entrar.
+- `pagos` — cobro de cada salida (efectivo, transferencia o mensualidad); inmutable.
+
+Las operaciones de caja se hacen solo mediante funciones SQL transaccionales (`abrir_turno`, `registrar_entrada`, `cotizar_salida`, `registrar_salida`, `cerrar_turno`): el navegador no puede insertar tiquetes ni pagos directamente.
 
 Los tipos de TypeScript se generan desde PostgreSQL con `npm run db:types`.
 
@@ -194,6 +212,8 @@ npm run verify
 - Funciones auxiliares en el esquema `private` (no expuesto por la API), `security definer`, `set search_path = ''`.
 - `service_role` aislado en `src/lib/env.server.ts` (`server-only`); el flujo del parqueadero nunca lo usa.
 - Validación con Zod en servidor, mensajes de login genéricos, sanitización del parámetro `next` y honeypot en el formulario de demo.
+- La caja solo escribe mediante funciones SQL que validan rol, sede y turno; turnos cerrados, tiquetes cerrados y pagos son inmutables por trigger.
+- Service worker que nunca intercepta Supabase, Server Actions ni páginas autenticadas.
 - Headers HTTP básicos (`nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, COOP) y `poweredByHeader: false`.
 - `npm audit --audit-level=high` en CI y actualizaciones semanales con Dependabot.
 
@@ -205,12 +225,13 @@ Consulta [SECURITY.md](SECURITY.md) para el detalle de controles implementados, 
 .
 ├── .github/                 Workflows de CI, Dependabot y plantillas
 ├── docs/                    Arquitectura, ADRs, UX y capturas
-├── scripts/seed.mjs         Seed demo idempotente (solo local)
+├── public/                  Service worker (sw.js) e íconos de la PWA
+├── scripts/                 Seed demo idempotente (solo local) y generador de íconos
 ├── src/
-│   ├── app/                 Rutas: landing, (auth)/login, app/ y admin/
-│   ├── components/          UI shadcn, marca y componentes de marketing
+│   ├── app/                 Rutas: landing, (auth)/login, app/, admin/, offline y manifest
+│   ├── components/          UI shadcn, marca, marketing, caja y PWA
 │   ├── lib/                 Entorno, clientes Supabase, dinero y fechas
-│   ├── modules/             Dominios: identity y leads
+│   ├── modules/             Dominios: identity, leads y caja
 │   ├── types/               Tipos generados de la base de datos
 │   └── proxy.ts             Refresco de sesión y protección optimista de rutas
 ├── supabase/

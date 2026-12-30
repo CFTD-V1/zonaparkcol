@@ -146,12 +146,30 @@ cerrar → no asumir cierre exitoso, reintentar con idempotencia.
 
 ## Criterios de aceptación mínimos (Sprint 1)
 
-- [ ] Un cajero solo puede operar la sede asignada; RLS y UI lo reflejan.
-- [ ] Un turno abierto por sede como máximo; el cierre es inmutable y probado en pgTAP.
-- [ ] La tarifa se congela al entrar; cambiar tarifas luego no altera tickets abiertos.
-- [ ] El cálculo de cobro usa enteros COP y se prueba con casos límite (fracciones, cambio de
+Cada criterio marcado indica dónde está la prueba que lo demuestra.
+
+- [x] Un cajero solo puede operar la sede asignada; RLS y UI lo reflejan.
+      _pgTAP `caja_rls` (cashier A1 solo ve y opera su sede; no abre turno ni consulta caja de otra)
+      y E2E `caja.spec.ts` (acceso denegado a otra sede y a otro tenant)._
+- [x] Un turno abierto por sede como máximo; el cierre es inmutable y probado en pgTAP.
+      _Índice `turnos_un_abierto_por_sede_key`; pgTAP `caja_operations` ("no se puede abrir un
+      segundo turno", "un turno cerrado no se puede modificar/eliminar", cierre idempotente)._
+- [x] La tarifa se congela al entrar; cambiar tarifas luego no altera tickets abiertos.
+      _pgTAP: "el ticket guarda la tarifa congelada" y "la cotización usa la tarifa congelada
+      aunque la tarifa vigente haya cambiado"._
+- [x] El cálculo de cobro usa enteros COP y se prueba con casos límite (fracciones, cambio de
       hora, minutos exactos, mensualidad vigente).
+      _pgTAP sobre `private.calcular_cobro_ticket`: gracia, 60 y 61 minutos, 148 minutos, cruce de
+      medianoche y de año en hora Colombia, resultado `integer`, bordes de vigencia de la
+      mensualidad. Colombia no tiene horario de verano; el cobro usa minutos entre instantes UTC._
 - [x] La salida de un vehículo funciona con el tenant `suspended` (probado en pgTAP y E2E).
-- [ ] Las fechas se muestran en `America/Bogota` y las horas de cierre se definen en esa zona.
-- [ ] Entradas y salidas muestran estados de carga, error, vacío y éxito accesibles.
-- [ ] El tiquete digital incluye todos los datos exigidos y se puede imprimir.
+- [x] Las fechas se muestran en `America/Bogota` y las horas de cierre se definen en esa zona.
+      _Toda la UI de caja formatea con `formatDateTimeBogota` (`src/lib/dates.ts`, probado en
+      Vitest); la vigencia de mensualidades usa la medianoche de Colombia (pgTAP)._
+- [x] Entradas y salidas muestran estados de carga, error, vacío y éxito accesibles.
+      _Carga con `role="status"`, errores con `role="alert"` y `aria-describedby` en la placa,
+      lista vacía con texto, confirmaciones con `aria-live`. Cubierto en E2E; aún sin auditoría
+      automática con axe._
+- [x] El tiquete digital incluye todos los datos exigidos y se puede imprimir.
+      _`ticket-recibo.tsx`: placa, entrada, salida, duración, tarifa congelada, total, método y
+      sede; ancho 58/80 mm e impresión verificados en E2E._
