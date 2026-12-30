@@ -32,6 +32,8 @@ test.describe("Operación de caja", () => {
   test("turno completo: abrir, registrar entrada, cobrar con cambio, ver tiquete y cerrar a ciegas", async ({
     page,
   }) => {
+    // Recorre un turno entero (unos 20 pasos de UI): necesita más tiempo que una prueba corta.
+    test.slow();
     const parqueadero = await crearParqueaderoE2E();
     await loginAs(page, parqueadero.cajeroEmail);
 

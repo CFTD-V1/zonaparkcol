@@ -28,6 +28,9 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
+    // El service worker se instala en cada contexto nuevo y precachea la landing: en paralelo
+    // eso solo agrega carga. Se bloquea por defecto y tests/e2e/pwa.spec.ts lo habilita.
+    serviceWorkers: "block",
   },
   webServer: process.env.E2E_BASE_URL
     ? undefined
