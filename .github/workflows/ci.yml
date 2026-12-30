@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Valores dummy: el build y las pruebas unitarias no se conectan a Supabase.
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-anon-key-placeholder-0000000000000000
+      SUPABASE_SERVICE_ROLE_KEY: ci-service-role-key-placeholder-000000000000
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Formato
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tipos
+        run: npm run typecheck
+
+      - name: Pruebas unitarias y de componentes
+        run: npm run test
+
+      - name: Auditoría de dependencias
+        run: npm audit --audit-level=high
+
+      - name: Build de producción
+        run: npm run build
+
+  database:
+    name: database
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Instalar dependencias (incluye Supabase CLI)
+        run: npm ci
+
+      - name: Levantar Supabase local
+        run: npx supabase start
+
+      - name: Aplicar migraciones y seed SQL
+        run: npx supabase db reset
+
+      - name: Pruebas de base de datos (pgTAP)
+        run: npm run db:test
+
+      - name: Verificar seed demo e idempotencia
+        run: |
+          eval "$(npx supabase status -o env)"
+          NEXT_PUBLIC_SUPABASE_URL="$API_URL" \
+          NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" \
+          SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+            npm run db:seed
+          NEXT_PUBLIC_SUPABASE_URL="$API_URL" \
+          NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" \
+          SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+            npm run db:seed
+
+      - name: Detener Supabase
+        if: always()
+        run: npx supabase stop --no-backup
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Instalar Chromium de Playwright
+        run: |
+          # En runners gestionados por GitHub hay sudo sin contraseña y se instalan
+          # las dependencias del sistema. En un runner ya aprovisionado se omiten.
+          if sudo -n true 2>/dev/null; then
+            npx playwright install --with-deps chromium
+          else
+            npx playwright install chromium
+          fi
+
+      - name: Levantar Supabase local
+        run: npx supabase start
+
+      - name: Aplicar migraciones y seed SQL
+        run: npx supabase db reset
+
+      - name: Exportar entorno local de Supabase
+        run: |
+          eval "$(npx supabase status -o env)"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+          } >> "$GITHUB_ENV"
+
+      - name: Crear usuarios y datos demo
+        run: npm run db:seed
+
+      - name: Pruebas E2E (landing, leads, roles y aislamiento)
+        run: npm run test:e2e
+
+      - name: Detener Supabase
+        if: always()
+        run: npx supabase stop --no-backup

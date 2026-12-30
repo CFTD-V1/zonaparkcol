@@ -1,0 +1,100 @@
+# Arquitectura — ZonaParkCol
+
+## Vista general
+
+ZonaParkCol es un **monolito modular** en Next.js 16 (App Router) con Supabase como backend
+gestionado. La landing es pública; el panel del parqueadero (`/app`) y el panel de plataforma
+(`/admin`) requieren sesión. Las decisiones clave están en `docs/adr/`.
+
+```
+Navegador (PWA)
+  ├── Landing pública (ISR/estática)  ── Server Action ──▶ demo_requests (INSERT anon vía RLS)
+  ├── /login                          ── Server Action ──▶ Supabase Auth (cookies @supabase/ssr)
+  ├── /app  (tenant: dueño/admin/cajero) ── RSC + Server Actions ──▶ PostgREST con JWT del usuario + RLS
+  └── /admin (super-admin)            ── RSC + service_role solo en servidor (verificado + auditado*)
+```
+
+\* La auditoría de accesos de plataforma se implementa en el Sprint 3; hoy `/admin` solo muestra
+un placeholder protegido.
+
+## Mapa de carpetas
+
+| Ruta                             | Responsabilidad                                                                 |
+| -------------------------------- | ------------------------------------------------------------------------------- |
+| `src/app/(auth)/`                | Login y layout de autenticación                                                 |
+| `src/app/app/`                   | Panel del parqueadero (protegido por sesión + RLS)                              |
+| `src/app/admin/`                 | Panel de plataforma (requiere `platform_admins`)                                |
+| `src/app/page.tsx`               | Landing pública: propuesta de valor, cómo funciona, precio, FAQ, demo y JSON-LD |
+| `src/components/marketing/`      | Header, ticket digital, cotizador y formulario de demo                          |
+| `src/components/ui/`             | Componentes shadcn/ui (preset `radix-nova`)                                     |
+| `src/lib/`                       | Utilidades transversales: entorno, Supabase, dinero, fechas                     |
+| `src/modules/identity/`          | Autenticación, autorización, acciones y consultas de identidad                  |
+| `src/modules/leads/`             | Validación y Server Action de solicitudes de demo                               |
+| `src/proxy.ts`                   | Refresh de sesión Supabase y protección optimista de rutas (Next.js 16)         |
+| `src/types/database.types.ts`    | Tipos generados desde PostgreSQL (`npm run db:types`)                           |
+| `supabase/migrations/`           | Esquema, RLS, triggers y grants versionados                                     |
+| `supabase/tests/`                | Pruebas pgTAP de RLS y restricciones                                            |
+| `scripts/seed.mjs`               | Seed demo idempotente para desarrollo local                                     |
+| `tests/unit`, `tests/components` | Vitest + Testing Library                                                        |
+| `tests/e2e/`                     | Playwright contra build de producción y Supabase local                          |
+
+## Flujo de autenticación y autorización
+
+1. `src/proxy.ts` refresca la sesión en cada request y redirige optimistamente:
+   - sin usuario en `/app/*` o `/admin/*` → `/login?next=...`;
+   - con usuario en `/login` → `/app`.
+2. `loginAction` valida con Zod, autentica con Supabase Auth y decide el destino:
+   super-admin sin membresía → `/admin`; resto → `/app` (respetando un `next` interno seguro).
+3. Las páginas y layouts llaman a `requireSessionUser()` / `requirePlatformAdmin()` (Data Access
+   Layer en `src/modules/identity/queries.ts`, envuelto en `cache()` de React).
+4. Las consultas a Supabase usan el JWT del usuario, por lo que **RLS decide las filas
+   visibles**. El `service_role` no se usa en `/app`.
+
+## Modelo de datos (Sprint 0)
+
+- `tenants` (cliente/cuenta) 1—N `sedes`.
+- `auth.users` 1—1 `profiles`.
+- `auth.users` N—M `tenants` mediante `memberships` (rol `owner`/`admin`/`cashier`, `sede_id`
+  opcional pero obligatorio para `cashier`).
+- `platform_admins` (1 fila por super-admin; sin acceso RLS a datos de clientes).
+- `demo_requests` (leads de la landing; `status` interno no manipulable por `anon`).
+
+Los estados comerciales del tenant son `trial`, `active`, `suspended`, `cancelled`. Las
+suscripciones, pagos manuales y auditoría llegan en el Sprint 3.
+
+## Seguridad en capas
+
+1. **Borde:** HTTPS (producción), headers de Next (`poweredByHeader: false`), rate limiting en
+   producción (pendiente de configurar en el despliegue).
+2. **Sesión:** cookies de Supabase con `@supabase/ssr`; `getUser()` valida contra Auth.
+3. **Aplicación:** Zod, acciones de servidor, `server-only` en módulos privilegiados,
+   sanitización de `next`, honeypot en leads.
+4. **Base de datos:** RLS + grants explícitos + funciones `private` con `search_path = ''`.
+5. **Pruebas:** pgTAP para aislamiento; E2E para flujos de acceso; Vitest para sanitización.
+
+Ver `SECURITY.md` para el estado de controles y cómo reportar vulnerabilidades.
+
+## Invariantes y convenciones
+
+- Dinero: enteros COP (`src/lib/money.ts`); nunca floats.
+- Fechas: `timestamptz` UTC; visualización con `formatDateTimeBogota` (`America/Bogota`).
+- Precio de lanzamiento centralizado en `LAUNCH_PRICE_COP`.
+- Reglas de dominio completas en `docs/adr/0004-invariantes-de-dominio.md`.
+- Textos de UI en español (es-CO); nombres de código y commits en inglés o español técnico
+  consistente.
+
+## Entornos y despliegue
+
+- **Local:** Supabase CLI + Docker (`supabase start`), Next.js dev, seed demo.
+- **CI:** GitHub Actions con dos jobs: `quality` (formato, lint, tipos, unitarias, auditoría de
+  dependencias y build) y `database` (Supabase local, migraciones, pgTAP y seed idempotente).
+- **Producción (planificado):** Vercel para Next.js y Supabase Cloud para base de datos/Auth;
+  secretos gestionados en el proveedor; backups con restauración probada antes del lanzamiento.
+
+## Próximos módulos (Sprint 1 en adelante)
+
+1. Operación de caja: tarifas, vehículos, tickets, funciones SQL transaccionales de entrada y
+   salida, turnos, cupos y RLS/pgTAP.
+2. Shell `/app` con selector de sede, TanStack Query y pantallas de caja.
+3. Mensualidades, reportes, cierre de caja con arqueo, PWA offline con cola idempotente.
+4. Panel super-admin: MRR, trials, cobros manuales, onboarding, auditoría e impersonación.
