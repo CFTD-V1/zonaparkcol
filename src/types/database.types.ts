@@ -628,6 +628,58 @@ export type Database = {
           },
         ];
       };
+      turno_conteos: {
+        Row: {
+          client_operation_id: string;
+          contado_efectivo_cop: number;
+          contado_otro_cop: number;
+          contado_transferencia_cop: number;
+          registrado_at: string;
+          registrado_por: string;
+          sede_id: string;
+          tenant_id: string;
+          turno_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          client_operation_id: string;
+          contado_efectivo_cop: number;
+          contado_otro_cop: number;
+          contado_transferencia_cop: number;
+          registrado_at?: string;
+          registrado_por: string;
+          sede_id: string;
+          tenant_id: string;
+          turno_id: string;
+        };
+        Update: {
+          client_operation_id?: string;
+          contado_efectivo_cop?: number;
+          contado_otro_cop?: number;
+          contado_transferencia_cop?: number;
+          registrado_at?: string;
+          registrado_por?: string;
+          sede_id?: string;
+          tenant_id?: string;
+          turno_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "turno_conteos_sede_tenant_fkey";
+            columns: ["sede_id", "tenant_id"];
+            isOneToOne: false;
+            referencedRelation: "sedes";
+            referencedColumns: ["id", "tenant_id"];
+          },
+          {
+            foreignKeyName: "turno_conteos_turno_sede_fkey";
+            columns: ["turno_id", "sede_id"];
+            isOneToOne: false;
+            referencedRelation: "turnos";
+            referencedColumns: ["id", "sede_id"];
+          },
+        ];
+      };
       turnos: {
         Row: {
           abierto_at: string;
@@ -756,6 +808,16 @@ export type Database = {
       cotizar_salida: { Args: { p_captured_at?: string; p_ticket_id: string }; Returns: Json };
       obtener_cupos_sede: { Args: { p_sede_id: string }; Returns: Json };
       obtener_estado_caja: { Args: { p_sede_id: string }; Returns: Json };
+      registrar_conteo_turno: {
+        Args: {
+          p_client_operation_id?: string;
+          p_contado_efectivo_cop: number;
+          p_contado_otro_cop?: number;
+          p_contado_transferencia_cop?: number;
+          p_turno_id: string;
+        };
+        Returns: Json;
+      };
       registrar_entrada: {
         Args: {
           p_captured_at?: string;

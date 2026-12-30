@@ -11,7 +11,7 @@
 --   ZP013 efectivo recibido inválido    ZP014 acceso denegado
 --   ZP016 tipo de vehículo inválido     ZP017 datos inválidos
 --   ZP018 falta observación/motivo      ZP019 cierre de turno ajeno sin admin
---   ZP020 cobro excepcional sin admin
+--   ZP020 cobro excepcional sin admin   ZP023 conteo de arqueo ausente o ya fijado
 --   ZP021 inmutabilidad de turno        ZP022 inmutabilidad de ticket/pago
 
 -- ---------------------------------------------------------------------------
@@ -429,6 +429,8 @@ declare
   v_esperado jsonb;
   v_contado jsonb;
   v_diferencias jsonb;
+  v_conteo public.turno_conteos%rowtype;
+  v_ocultar boolean;
 begin
   select * into v_t from public.turnos where id = p_turno_id;
   if not found then
@@ -437,6 +439,14 @@ begin
 
   select * into v_sede from public.sedes where id = v_t.sede_id;
   v_calc := private.turno_calculos_json(v_t.id);
+
+  select * into v_conteo from public.turno_conteos where turno_id = v_t.id;
+
+  -- Arqueo a ciegas: mientras el turno está abierto y no hay conteo registrado, quien no es
+  -- admin/owner no recibe ventas ni esperado (ni siquiera en la respuesta JSON).
+  v_ocultar := v_t.estado = 'abierto'
+    and v_conteo.turno_id is null
+    and not private.is_tenant_admin(v_t.tenant_id);
 
   select coalesce(nullif(btrim(pr.full_name), ''), u.email, 'Cajero')
   into v_cajero
@@ -480,6 +490,33 @@ begin
         + coalesce(v_t.diferencia_transferencia_cop, 0)
         + coalesce(v_t.diferencia_otro_cop, 0)
     );
+  elsif v_conteo.turno_id is not null then
+    -- Turno abierto con conteo fijado: diferencias contra el esperado de este momento.
+    v_esperado := v_calc -> 'esperado';
+    v_contado := jsonb_build_object(
+      'efectivo', v_conteo.contado_efectivo_cop,
+      'transferencia', v_conteo.contado_transferencia_cop,
+      'otro', v_conteo.contado_otro_cop,
+      'total',
+        v_conteo.contado_efectivo_cop::bigint
+        + v_conteo.contado_transferencia_cop
+        + v_conteo.contado_otro_cop
+    );
+    v_diferencias := jsonb_build_object(
+      'efectivo', v_conteo.contado_efectivo_cop - (v_esperado ->> 'efectivo')::bigint,
+      'transferencia',
+        v_conteo.contado_transferencia_cop - (v_esperado ->> 'transferencia')::bigint,
+      'otro', v_conteo.contado_otro_cop - (v_esperado ->> 'otro')::bigint,
+      'total',
+        (v_conteo.contado_efectivo_cop::bigint
+          + v_conteo.contado_transferencia_cop
+          + v_conteo.contado_otro_cop)
+        - (v_esperado ->> 'total')::bigint
+    );
+  elsif v_ocultar then
+    v_esperado := null;
+    v_contado := null;
+    v_diferencias := null;
   else
     v_esperado := v_calc -> 'esperado';
     v_contado := null;
@@ -513,7 +550,10 @@ begin
       'total_vehiculos', coalesce(v_t.total_vehiculos, (v_calc ->> 'total_vehiculos')::integer),
       'total_mensualidades',
         coalesce(v_t.total_mensualidades, (v_calc ->> 'total_mensualidades')::integer),
-      'total_ventas_cop', coalesce(v_t.total_ventas_cop, (v_calc ->> 'total_ventas_cop')::integer),
+      'total_ventas_cop', case
+        when v_ocultar then null
+        else coalesce(v_t.total_ventas_cop, (v_calc ->> 'total_ventas_cop')::integer)
+      end,
       'observacion', v_t.observacion,
       'autorizo_tickets_abiertos', v_t.autorizo_tickets_abiertos,
       'motivo_autorizacion', v_t.motivo_autorizacion
@@ -526,15 +566,21 @@ begin
       'department', v_sede.department
     ),
     'resumen', jsonb_build_object(
-      'ventas', v_calc -> 'ventas',
-      'devoluciones_ajustes', v_calc -> 'devoluciones_ajustes',
+      'montos_ocultos', v_ocultar,
+      'conteo_registrado_at', v_conteo.registrado_at,
+      'ventas', case when v_ocultar then null else v_calc -> 'ventas' end,
+      'devoluciones_ajustes',
+        case when v_ocultar then null else v_calc -> 'devoluciones_ajustes' end,
       'esperado', v_esperado,
       'contado', v_contado,
       'diferencias', v_diferencias,
       'total_vehiculos', coalesce(v_t.total_vehiculos, (v_calc ->> 'total_vehiculos')::integer),
       'total_mensualidades',
         coalesce(v_t.total_mensualidades, (v_calc ->> 'total_mensualidades')::integer),
-      'total_ventas_cop', coalesce(v_t.total_ventas_cop, (v_calc ->> 'total_ventas_cop')::integer),
+      'total_ventas_cop', case
+        when v_ocultar then null
+        else coalesce(v_t.total_ventas_cop, (v_calc ->> 'total_ventas_cop')::integer)
+      end,
       'tickets_abiertos', v_calc -> 'tickets_abiertos'
     ),
     'idempotente', coalesce(p_idempotente, false)
@@ -1238,6 +1284,105 @@ begin
 end;
 $$;
 
+-- Arqueo a ciegas: fija el conteo físico del turno antes de revelar el esperado. Solo se
+-- registra una vez; cerrar_turno lo usa tal cual y no acepta otras cifras.
+create or replace function public.registrar_conteo_turno(
+  p_turno_id uuid,
+  p_contado_efectivo_cop integer,
+  p_contado_transferencia_cop integer default 0,
+  p_contado_otro_cop integer default 0,
+  p_client_operation_id uuid default gen_random_uuid()
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_turno public.turnos%rowtype;
+  v_existente public.turno_conteos%rowtype;
+begin
+  if v_uid is null then
+    raise exception using errcode = 'ZP014', message = 'Debes iniciar sesión para operar la caja.';
+  end if;
+
+  if p_turno_id is null or p_client_operation_id is null then
+    raise exception using errcode = 'ZP017', message = 'Faltan datos para registrar el conteo.';
+  end if;
+
+  select * into v_turno from public.turnos where id = p_turno_id;
+  if not found or not private.is_sede_member(v_turno.sede_id) then
+    raise exception using errcode = 'ZP014', message = 'No tienes acceso a este turno.';
+  end if;
+
+  select * into v_turno from public.turnos where id = p_turno_id for update;
+
+  -- Reintento idempotente con el mismo client_operation_id.
+  select * into v_existente
+  from public.turno_conteos
+  where client_operation_id = p_client_operation_id;
+  if found then
+    if v_existente.turno_id <> v_turno.id then
+      raise exception using
+        errcode = 'ZP008',
+        message = 'Este identificador de operación ya se usó en otro turno.';
+    end if;
+    return private.turno_recibo_json(v_turno.id, true);
+  end if;
+
+  if v_turno.estado = 'cerrado' then
+    raise exception using
+      errcode = 'ZP021',
+      message = 'El turno ya está cerrado; su arqueo no se puede modificar.';
+  end if;
+
+  if v_uid <> v_turno.cajero_id and not private.is_tenant_admin(v_turno.tenant_id) then
+    raise exception using
+      errcode = 'ZP019',
+      message = 'Este turno fue abierto por otro cajero. Solo un administrador o el dueño puede contarlo.';
+  end if;
+
+  if p_contado_efectivo_cop is null
+    or p_contado_efectivo_cop not between 0 and 2000000000
+    or coalesce(p_contado_transferencia_cop, 0) not between 0 and 2000000000
+    or coalesce(p_contado_otro_cop, 0) not between 0 and 2000000000 then
+    raise exception using
+      errcode = 'ZP017',
+      message = 'Los conteos de arqueo deben ser enteros mayores o iguales a cero.';
+  end if;
+
+  if exists (select 1 from public.turno_conteos where turno_id = v_turno.id) then
+    raise exception using
+      errcode = 'ZP023',
+      message = 'El conteo de este turno ya fue registrado y no se puede cambiar.';
+  end if;
+
+  insert into public.turno_conteos (
+    turno_id,
+    tenant_id,
+    sede_id,
+    contado_efectivo_cop,
+    contado_transferencia_cop,
+    contado_otro_cop,
+    registrado_por,
+    client_operation_id
+  )
+  values (
+    v_turno.id,
+    v_turno.tenant_id,
+    v_turno.sede_id,
+    p_contado_efectivo_cop,
+    coalesce(p_contado_transferencia_cop, 0),
+    coalesce(p_contado_otro_cop, 0),
+    v_uid,
+    p_client_operation_id
+  );
+
+  return private.turno_recibo_json(v_turno.id, false);
+end;
+$$;
+
 create or replace function public.cerrar_turno(
   p_turno_id uuid,
   p_contado_efectivo_cop integer,
@@ -1275,6 +1420,7 @@ declare
   v_total_vehiculos integer;
   v_total_mensualidades integer;
   v_total_ventas bigint;
+  v_conteo public.turno_conteos%rowtype;
 begin
   if v_uid is null then
     raise exception using errcode = 'ZP014', message = 'Debes iniciar sesión para operar la caja.';
@@ -1314,6 +1460,25 @@ begin
     raise exception using
       errcode = 'ZP017',
       message = 'Los conteos de arqueo deben ser enteros mayores o iguales a cero.';
+  end if;
+
+  -- Arqueo a ciegas: un cajero cierra con el conteo que fijó antes de ver el esperado. Sin esa
+  -- regla podría probar cifras hasta que el error ZP009 desaparezca y deducir el esperado.
+  -- Un admin/owner ya puede ver el esperado, así que puede cerrar sin conteo previo.
+  select * into v_conteo from public.turno_conteos where turno_id = v_turno.id;
+  if v_conteo.turno_id is null and not v_es_admin then
+    raise exception using
+      errcode = 'ZP023',
+      message = 'Registra el conteo de la caja antes de cerrar el turno.';
+  end if;
+  if v_conteo.turno_id is not null and (
+    p_contado_efectivo_cop <> v_conteo.contado_efectivo_cop
+    or coalesce(p_contado_transferencia_cop, 0) <> v_conteo.contado_transferencia_cop
+    or coalesce(p_contado_otro_cop, 0) <> v_conteo.contado_otro_cop
+  ) then
+    raise exception using
+      errcode = 'ZP023',
+      message = 'El conteo ya quedó registrado y no se puede cambiar al cerrar el turno.';
   end if;
 
   select count(*)::integer, string_agg(t.placa, ', ' order by t.placa)
@@ -1630,6 +1795,8 @@ revoke all on function public.registrar_salida(
 revoke all on function public.cerrar_turno(
   uuid, integer, integer, integer, text, boolean, text, uuid
 ) from public, anon;
+revoke all on function public.registrar_conteo_turno(uuid, integer, integer, integer, uuid)
+  from public, anon;
 revoke all on function public.obtener_cupos_sede(uuid) from public, anon;
 revoke all on function public.obtener_estado_caja(uuid) from public, anon;
 
@@ -1643,5 +1810,7 @@ grant execute on function public.registrar_salida(
 grant execute on function public.cerrar_turno(
   uuid, integer, integer, integer, text, boolean, text, uuid
 ) to authenticated, service_role;
+grant execute on function public.registrar_conteo_turno(uuid, integer, integer, integer, uuid)
+  to authenticated, service_role;
 grant execute on function public.obtener_cupos_sede(uuid) to authenticated, service_role;
 grant execute on function public.obtener_estado_caja(uuid) to authenticated, service_role;

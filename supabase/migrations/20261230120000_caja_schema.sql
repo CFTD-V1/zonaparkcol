@@ -236,6 +236,37 @@ create unique index turnos_un_abierto_por_sede_key
 create index turnos_sede_abierto_at_idx on public.turnos (sede_id, abierto_at desc);
 create index turnos_cajero_id_idx on public.turnos (cajero_id);
 
+-- Arqueo a ciegas: el conteo físico se registra una sola vez, antes de que el servidor revele
+-- el esperado al cajero. Queda fijo (append-only) y cerrar_turno lo usa tal cual.
+create table public.turno_conteos (
+  turno_id uuid primary key,
+  tenant_id uuid not null,
+  sede_id uuid not null,
+  contado_efectivo_cop integer not null
+    check (contado_efectivo_cop between 0 and 2000000000),
+  contado_transferencia_cop integer not null
+    check (contado_transferencia_cop between 0 and 2000000000),
+  contado_otro_cop integer not null check (contado_otro_cop between 0 and 2000000000),
+  registrado_por uuid not null references auth.users (id) on delete restrict,
+  registrado_at timestamptz not null default now(),
+  client_operation_id uuid not null unique,
+
+  constraint turno_conteos_turno_sede_fkey
+    foreign key (turno_id, sede_id)
+    references public.turnos (id, sede_id)
+    on delete cascade,
+  constraint turno_conteos_sede_tenant_fkey
+    foreign key (sede_id, tenant_id)
+    references public.sedes (id, tenant_id)
+    on delete cascade
+);
+
+comment on table public.turno_conteos is
+  'Conteo físico del arqueo a ciegas: uno por turno, registrado antes de ver el esperado e inmutable.';
+
+create index turno_conteos_sede_id_idx on public.turno_conteos (sede_id);
+create index turno_conteos_registrado_por_idx on public.turno_conteos (registrado_por);
+
 create table public.tickets (
   id uuid primary key default gen_random_uuid(),
   -- Consecutivo por sede (#1, #2, …). El trigger tickets_asignar_numero lo asigna siempre
@@ -488,6 +519,18 @@ begin
 end;
 $$;
 
+create or replace function private.turno_conteos_immutable()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception using
+    errcode = 'ZP021',
+    message = 'El conteo del arqueo ya quedó registrado y no se puede modificar ni eliminar.';
+end;
+$$;
+
 create or replace function private.tickets_immutable()
 returns trigger
 language plpgsql
@@ -562,6 +605,10 @@ create trigger turnos_immutable_guard
   before update or delete on public.turnos
   for each row execute function private.turnos_immutable();
 
+create trigger turno_conteos_immutable_guard
+  before update or delete on public.turno_conteos
+  for each row execute function private.turno_conteos_immutable();
+
 create trigger tickets_asignar_numero
   before insert on public.tickets
   for each row execute function private.asignar_numero_ticket();
@@ -584,6 +631,7 @@ alter table public.mensualidades enable row level security;
 alter table public.turnos enable row level security;
 alter table public.tickets enable row level security;
 alter table public.pagos enable row level security;
+alter table public.turno_conteos enable row level security;
 
 -- Catálogos: lectura para miembros de la sede; escritura solo para owner/admin
 -- de un tenant activo (no suspendido). Los cajeros no configuran tarifas ni cupos.
@@ -652,6 +700,12 @@ create policy "pagos_select_members"
   to authenticated
   using (private.is_sede_member(sede_id));
 
+-- Sin políticas de escritura: el conteo solo se inserta con registrar_conteo_turno.
+create policy "turno_conteos_select_members"
+  on public.turno_conteos for select
+  to authenticated
+  using (private.is_sede_member(sede_id));
+
 -- Endurecimiento de sedes: la configuración de cupos solo la cambia un admin
 -- de tenant activo (no suspendido).
 drop policy "sedes_insert_tenant_admin" on public.sedes;
@@ -686,6 +740,7 @@ revoke all on function private.tickets_immutable() from public, anon, authentica
 revoke all on function private.asignar_numero_ticket() from public, anon, authenticated;
 revoke all on table private.sede_ticket_contadores from public, anon, authenticated;
 revoke all on function private.pagos_immutable() from public, anon, authenticated;
+revoke all on function private.turno_conteos_immutable() from public, anon, authenticated;
 
 -- El dueño puede editar los datos de contacto de su tenant, pero no su estado
 -- comercial (evita que un tenant suspendido se reactive a sí mismo).
@@ -699,7 +754,8 @@ revoke all on table
   public.mensualidades,
   public.turnos,
   public.tickets,
-  public.pagos
+  public.pagos,
+  public.turno_conteos
 from public, anon, authenticated;
 
 grant select on table
@@ -708,7 +764,8 @@ grant select on table
   public.mensualidades,
   public.turnos,
   public.tickets,
-  public.pagos
+  public.pagos,
+  public.turno_conteos
 to authenticated;
 
 grant insert, update on table
@@ -723,7 +780,8 @@ grant all on table
   public.mensualidades,
   public.turnos,
   public.tickets,
-  public.pagos
+  public.pagos,
+  public.turno_conteos
 to service_role;
 
 grant usage, select on all sequences in schema public to service_role;

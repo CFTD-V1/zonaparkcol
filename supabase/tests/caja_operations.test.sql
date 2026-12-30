@@ -8,7 +8,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, private;
 
-select plan(107);
+select plan(119);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (como postgres, que bypassa RLS)
@@ -811,6 +811,95 @@ select set_config(
   true
 );
 
+-- Arqueo a ciegas en el servidor
+select is(
+  public.obtener_estado_caja('a1000000-0000-4000-8000-000000000001')
+    -> 'turno_abierto' -> 'resumen' -> 'esperado',
+  'null'::jsonb,
+  'antes de contar, el cajero no recibe el efectivo esperado del turno'
+);
+
+select is(
+  public.obtener_estado_caja('a1000000-0000-4000-8000-000000000001')
+    -> 'turno_abierto' -> 'resumen' -> 'ventas',
+  'null'::jsonb,
+  'antes de contar, el cajero no recibe las ventas del turno'
+);
+
+select is(
+  public.obtener_estado_caja('a1000000-0000-4000-8000-000000000001')
+    -> 'turno_abierto' -> 'turno' -> 'total_ventas_cop',
+  'null'::jsonb,
+  'antes de contar, el cajero no recibe el total de ventas'
+);
+
+select throws_ok(
+  $$ select public.cerrar_turno(
+       current_setting('test.turno_a1')::uuid,
+       110000, 8000, 0, 'probando cifras', false, null,
+       '05000000-0000-4000-8000-000000000001'
+     ) $$,
+  'ZP023',
+  null,
+  'un cajero no puede cerrar sin registrar antes el conteo'
+);
+
+select is(
+  public.registrar_conteo_turno(
+    current_setting('test.turno_a1')::uuid,
+    110000, 8000, 0,
+    '07000000-0000-4000-8000-000000000001'
+  ) -> 'resumen' -> 'diferencias' ->> 'efectivo',
+  '-500',
+  'al registrar el conteo el cajero ve la diferencia contra el esperado'
+);
+
+select is(
+  public.obtener_estado_caja('a1000000-0000-4000-8000-000000000001')
+    -> 'turno_abierto' -> 'resumen' -> 'esperado' ->> 'efectivo',
+  '110500',
+  'después de contar, el estado de caja ya muestra el esperado'
+);
+
+select is(
+  public.registrar_conteo_turno(
+    current_setting('test.turno_a1')::uuid,
+    999999, 0, 0,
+    '07000000-0000-4000-8000-000000000001'
+  ) -> 'idempotente',
+  'true'::jsonb,
+  'reintentar el registro del conteo con el mismo id es idempotente'
+);
+
+select throws_ok(
+  $$ select public.registrar_conteo_turno(
+       current_setting('test.turno_a1')::uuid,
+       110500, 8000, 0,
+       '07000000-0000-4000-8000-000000000002'
+     ) $$,
+  'ZP023',
+  null,
+  'el conteo registrado no se puede reemplazar por otro'
+);
+
+select throws_ok(
+  $$ select public.cerrar_turno(
+       current_setting('test.turno_a1')::uuid,
+       110500, 8000, 0, null, false, null,
+       '05000000-0000-4000-8000-000000000001'
+     ) $$,
+  'ZP023',
+  null,
+  'el cierre no acepta cifras distintas al conteo registrado'
+);
+
+select throws_ok(
+  $$ update public.turno_conteos set contado_efectivo_cop = 110500 $$,
+  '42501',
+  null,
+  'el cajero no puede modificar su conteo directamente en la tabla'
+);
+
 select throws_ok(
   $$ select public.cerrar_turno(
        current_setting('test.turno_a1')::uuid,
@@ -1343,6 +1432,41 @@ select throws_ok(
   'ZP022',
   null,
   'el número de un tiquete no se puede modificar'
+);
+
+-- Esperado = base + ventas − devoluciones/ajustes (issue #5). Aún no hay RPC de ajustes, así que
+-- se insertan como superusuario en el turno abierto de la Sede Terminal.
+create temp table esperado_antes as
+  select t.id as turno_id, t.tenant_id, t.sede_id,
+         private.turno_calculos_json(t.id) -> 'esperado' as esperado
+  from public.turnos t
+  where t.estado = 'abierto'
+  limit 1;
+
+insert into public.pagos (
+  tenant_id, sede_id, turno_id, tipo_movimiento, metodo, monto_cop, recibido_cop, cambio_cop,
+  client_operation_id, created_by
+)
+select tenant_id, sede_id, turno_id, 'devolucion'::public.tipo_movimiento_caja, 'efectivo'::public.metodo_pago, 2000, 2000, 0,
+       '08000000-0000-4000-8000-000000000001'::uuid, 'c1111111-1111-4111-8111-111111111111'::uuid
+from esperado_antes
+union all
+select tenant_id, sede_id, turno_id, 'ajuste'::public.tipo_movimiento_caja, 'transferencia'::public.metodo_pago, 700, null::integer, null::integer,
+       '08000000-0000-4000-8000-000000000002'::uuid, 'c1111111-1111-4111-8111-111111111111'::uuid
+from esperado_antes;
+
+select is(
+  (select (private.turno_calculos_json(turno_id) -> 'esperado' ->> 'efectivo')::int
+     - (esperado ->> 'efectivo')::int from esperado_antes),
+  -2000,
+  'una devolución en efectivo se resta del efectivo esperado'
+);
+
+select is(
+  (select (private.turno_calculos_json(turno_id) -> 'esperado' ->> 'transferencia')::int
+     - (esperado ->> 'transferencia')::int from esperado_antes),
+  -700,
+  'un ajuste en transferencia se resta del esperado en transferencia'
 );
 
 select * from finish();

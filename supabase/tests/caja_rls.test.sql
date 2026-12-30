@@ -111,11 +111,11 @@ select is(
     from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public'
-      and c.relname in ('tipos_vehiculo', 'tarifas', 'mensualidades', 'turnos', 'tickets', 'pagos')
+      and c.relname in ('tipos_vehiculo', 'tarifas', 'mensualidades', 'turnos', 'tickets', 'pagos', 'turno_conteos')
       and c.relrowsecurity
   ),
-  6,
-  'las seis tablas de caja tienen RLS habilitado'
+  7,
+  'las siete tablas de caja tienen RLS habilitado'
 );
 
 -- ---------------------------------------------------------------------------
