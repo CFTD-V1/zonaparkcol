@@ -102,10 +102,15 @@ export function SedeShell({
   const turnoAbierto = Boolean(estado.turno_abierto);
   const base = `/app/sedes/${sedeId}`;
   const navItems = [
-    { key: "entrada", href: `${base}/caja`, label: "Entrada" },
-    { key: "salida", href: `${base}/salida`, label: "Salida y cobro" },
-    { key: "cierre", href: `${base}/cierre`, label: "Cierre y arqueo" },
-    { key: "turno", href: `${base}/turno`, label: turnoAbierto ? "Turno" : "Abrir turno" },
+    { key: "entrada", href: `${base}/caja`, label: "Entrada", corto: "Entrada" },
+    { key: "salida", href: `${base}/salida`, label: "Salida y cobro", corto: "Salida" },
+    { key: "cierre", href: `${base}/cierre`, label: "Cierre y arqueo", corto: "Cierre" },
+    {
+      key: "turno",
+      href: `${base}/turno`,
+      label: turnoAbierto ? "Turno" : "Abrir turno",
+      corto: turnoAbierto ? "Turno" : "Abrir turno",
+    },
   ] as const;
 
   return (
@@ -144,23 +149,27 @@ export function SedeShell({
         </div>
 
         <nav aria-label="Secciones de la sede" className="border-ink/10 mt-4 border-t pt-3">
-          <ul className="-mx-1 flex items-center gap-1 overflow-x-auto px-1 pb-0.5">
+          {/* En móvil, cuadrícula 2×2: las cuatro secciones siempre visibles, sin scroll lateral. */}
+          <ul className="grid grid-cols-2 gap-1 sm:flex sm:flex-wrap sm:items-center">
             {navItems.map((item) => {
               const Icon = NAV_ICONS[item.key];
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
 
               return (
-                <li key={item.key} className="shrink-0">
+                <li key={item.key} className="min-w-0">
                   <Link
                     href={item.href}
                     aria-current={active ? "page" : undefined}
+                    // Nombre accesible completo aunque en móvil se vea la etiqueta corta.
+                    aria-label={item.label}
                     className={cn(
-                      "focus-visible:outline-ring inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
+                      "focus-visible:outline-ring flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:w-auto sm:justify-start sm:px-3.5",
                       active ? "bg-ink text-paper" : "text-ink-soft hover:bg-muted hover:text-ink",
                     )}
                   >
                     <Icon className="size-4" aria-hidden="true" />
-                    {item.label}
+                    <span className="sm:hidden">{item.corto}</span>
+                    <span className="hidden sm:inline">{item.label}</span>
                   </Link>
                 </li>
               );

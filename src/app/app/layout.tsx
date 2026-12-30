@@ -21,7 +21,7 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
       >
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
           <div className="flex items-center gap-4">
-            <Brand href="/app" />
+            <Brand href="/app" className="min-h-11" />
             <span className="border-ink/15 text-ink-soft hidden rounded-full border px-2.5 py-1 text-xs font-medium sm:inline-flex">
               Panel del parqueadero
             </span>
@@ -29,7 +29,12 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
 
           <div className="flex items-center gap-2 sm:gap-3">
             {platformAdmin ? (
-              <Button asChild variant="outline" size="sm" className="border-ink/15 h-9 rounded-lg">
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="border-ink/15 h-11 min-w-11 rounded-lg"
+              >
                 <Link href="/admin">
                   <ShieldCheck className="size-4" aria-hidden="true" />
                   <span className="hidden sm:inline">Plataforma</span>
@@ -47,7 +52,7 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
                 type="submit"
                 variant="ghost"
                 size="sm"
-                className="text-ink-soft hover:bg-ink/5 hover:text-ink h-9 rounded-lg"
+                className="text-ink-soft hover:bg-ink/5 hover:text-ink h-11 min-w-11 rounded-lg"
               >
                 <LogOut className="size-4" aria-hidden="true" />
                 <span className="hidden sm:inline">Salir</span>

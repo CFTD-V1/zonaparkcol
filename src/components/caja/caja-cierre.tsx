@@ -529,7 +529,7 @@ export function CajaCierre() {
               disabled={
                 pending || (conteoRegistrado && tieneAbiertos && (!autorizarAbiertos || !esAdmin))
               }
-              className="bg-signal text-ink hover:bg-signal-strong font-display min-h-14 w-full rounded-xl px-5 text-base font-extrabold disabled:opacity-60"
+              className="bg-signal text-ink hover:bg-signal-strong font-display h-auto min-h-14 w-full rounded-xl px-5 py-3 text-base leading-tight font-extrabold whitespace-normal disabled:opacity-60"
             >
               {pending ? (
                 <>
