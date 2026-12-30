@@ -64,7 +64,27 @@ test.describe("Operación de caja", () => {
     await expect(
       page.getByRole("heading", { name: "Tiquete #1 · ABC123", exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("Tarifa congelada al entrar")).toBeVisible();
+    const tiquete = page.getByLabel("Tiquete de salida número 1 para la placa ABC123");
+    await expect(tiquete.getByText("Tarifa congelada al entrar")).toBeVisible();
+    for (const dato of ["Entrada", "Salida", "Duración", "Sede", "Método de pago"]) {
+      await expect(
+        tiquete.locator("dt").filter({ hasText: new RegExp(`^${dato}$`) }),
+      ).toBeVisible();
+    }
+    await expect(tiquete.getByText("Sede E2E", { exact: true })).toBeVisible();
+
+    // Ancho de impresión: 80 mm por defecto, se puede cambiar a 58 mm.
+    const anchos = page.getByRole("group", { name: "Ancho de impresión del tiquete" });
+    await expect(anchos.getByRole("button", { name: "80 mm" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await anchos.getByRole("button", { name: "58 mm" }).click();
+    await expect(anchos.getByRole("button", { name: "58 mm" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
     await page.evaluate(() => {
       window.print = () => document.body.setAttribute("data-impreso", "si");
     });

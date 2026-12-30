@@ -8,7 +8,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, private;
 
-select plan(104);
+select plan(107);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (como postgres, que bypassa RLS)
@@ -108,6 +108,38 @@ select is(
   )),
   10500,
   '148 minutos (2 h 28 min) cobran tres tramos'
+);
+
+-- Cambio de día y de año en hora Colombia (UTC-5, sin horario de verano): el cobro depende solo
+-- de los minutos entre instantes UTC, no del calendario local.
+select is(
+  (select row(duracion_minutos, total_cop)::text from private.calcular_cobro_ticket(
+    timestamptz '2026-12-30T23:30:00-05:00',
+    timestamptz '2026-12-31T00:45:00-05:00',
+    '{"precio_primer_tramo_cop":3500,"minutos_primer_tramo":60,"precio_tramo_siguiente_cop":3500,"minutos_tramo_siguiente":60,"minutos_gracia":5}'::jsonb
+  )),
+  '(75,7000)',
+  'una estadía que cruza la medianoche en Colombia cobra por minutos reales (75 min = 2 tramos)'
+);
+
+select is(
+  (select row(duracion_minutos, total_cop)::text from private.calcular_cobro_ticket(
+    timestamptz '2026-12-31T22:00:00-05:00',
+    timestamptz '2027-01-01T08:00:00-05:00',
+    '{"precio_primer_tramo_cop":3500,"minutos_primer_tramo":60,"precio_tramo_siguiente_cop":3500,"minutos_tramo_siguiente":60,"minutos_gracia":5}'::jsonb
+  )),
+  '(600,35000)',
+  'una estadía nocturna de fin de año cobra 10 horas exactas como 10 tramos'
+);
+
+select is(
+  pg_typeof((select total_cop from private.calcular_cobro_ticket(
+    timestamptz '2026-12-30T10:00:00Z',
+    timestamptz '2026-12-30T10:07:30Z',
+    '{"precio_primer_tramo_cop":3500,"minutos_primer_tramo":60,"precio_tramo_siguiente_cop":3500,"minutos_tramo_siguiente":60,"minutos_gracia":5}'::jsonb
+  )))::text,
+  'integer',
+  'el total del cobro es un entero de pesos, nunca decimal'
 );
 
 select is(
