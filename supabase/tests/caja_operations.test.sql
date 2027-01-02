@@ -1278,9 +1278,17 @@ select is(
   'con el tenant suspendido el cajero puede abrir un turno nuevo'
 );
 
+-- El ticket sigue abierto aquí; se guarda su id porque, una vez cobrado en este turno abierto,
+-- el cajero ya no lo puede leer por la API (issue #15).
+select set_config(
+  'test.ticket_susp',
+  (select id::text from public.tickets where client_operation_id = '06000000-0000-4000-8000-000000000001'),
+  true
+);
+
 select is(
   public.registrar_salida(
-    (select id from public.tickets where client_operation_id = '06000000-0000-4000-8000-000000000001'),
+    current_setting('test.ticket_susp')::uuid,
     'transferencia',
     '04000000-0000-4000-8000-000000000030',
     null,
@@ -1293,7 +1301,7 @@ select is(
 
 select is(
   (public.registrar_salida(
-    (select id from public.tickets where client_operation_id = '06000000-0000-4000-8000-000000000001'),
+    current_setting('test.ticket_susp')::uuid,
     'transferencia',
     '04000000-0000-4000-8000-000000000030',
     null,
@@ -1304,16 +1312,19 @@ select is(
   'la salida cobrada bajo suspensión respeta el cálculo del servidor (estadía de 0 minutos)'
 );
 
+-- Verificación como superusuario: desde el issue #15 el cajero no lee pagos del turno abierto.
+reset role;
 select is(
   (select metodo::text from public.pagos
-   where ticket_id = (select id from public.tickets where client_operation_id = '06000000-0000-4000-8000-000000000001')),
+   where ticket_id = current_setting('test.ticket_susp')::uuid),
   'transferencia',
   'la salida cobrada bajo suspensión registra el pago con el método elegido'
 );
+set local role authenticated;
 
 select is(
   public.registrar_salida(
-    (select id from public.tickets where client_operation_id = '06000000-0000-4000-8000-000000000001'),
+    current_setting('test.ticket_susp')::uuid,
     'transferencia',
     '04000000-0000-4000-8000-000000000030',
     null,
@@ -1324,12 +1335,14 @@ select is(
   'el reintento del cobro bajo suspensión es idempotente'
 );
 
+reset role;
 select is(
   (select count(*)::int from public.pagos
-   where ticket_id = (select id from public.tickets where client_operation_id = '06000000-0000-4000-8000-000000000001')),
+   where ticket_id = current_setting('test.ticket_susp')::uuid),
   1,
   'el reintento del cobro bajo suspensión no duplica el pago'
 );
+set local role authenticated;
 
 select is(
   public.registrar_entrada(
