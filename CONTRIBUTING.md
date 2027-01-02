@@ -24,7 +24,8 @@ Gracias por el interés. Este es un proyecto de portafolio con estándares de eq
 
    Tipos permitidos: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `revert`. El alcance es opcional y en minúsculas (`auth`, `db`, `caja`, `landing`, `ci`). Un breaking change lleva `!` antes de los dos puntos y una explicación en el cuerpo.
 
-4. **Abre un Pull Request** usando la plantilla. `main` está protegida: todo entra por PR con al menos una aprobación, checks verdes y squash merge. La rama se elimina al fusionar.
+4. **Abre un Pull Request** usando la plantilla. `main` está protegida: todo entra por PR con los checks `quality`, `database` y `e2e` en verde, conversaciones resueltas, historial lineal y squash merge. La rama se elimina al fusionar.
+   - **Revisión:** el proyecto lo mantiene una sola persona, así que la regla de la rama no exige aprobaciones (GitHub no deja que el autor apruebe su propio PR). En su lugar, antes de fusionar haz una **revisión propia**: lee el diff completo en GitHub, completa el checklist de la plantilla y confirma que la descripción explica qué se probó. Si se suma otra persona al proyecto, se sube la regla a una aprobación obligatoria.
 5. **Mantén el PR al día** con `main` usando merge o rebase local; no hagas force push sobre ramas compartidas.
 
 ## Antes de pedir revisión
@@ -91,7 +92,7 @@ npm run db:seed
 - **Unitarias:** lógica pura (dinero, fechas, permisos, cálculos de tarifa).
 - **Componentes:** interacción real con Testing Library; mockea Server Actions con `vi.mock`/`vi.hoisted`. Cubre error, carga, éxito y accesibilidad.
 - **pgTAP:** seguridad y reglas de base de datos. Cada política RLS nueva necesita pruebas positivas y negativas.
-- **E2E (Playwright):** flujos críticos completos. Deben ser deterministas, limpiar sus propios datos y no depender del orden de ejecución.
+- **E2E (Playwright):** flujos críticos completos. Deben ser deterministas y no depender del orden de ejecución. Turnos, tiquetes y pagos son inmutables y no se pueden borrar, así que cada prueba de caja crea su propio parqueadero aislado (`tests/e2e/caja-fixtures.ts`) en lugar de limpiar datos; nunca modifiques los datos demo del seed.
 
 Un bug corregido debe venir con una prueba que falle antes del arreglo y pase después.
 
