@@ -15,7 +15,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       <header className="border-paper/10 bg-ink/95 sticky top-0 z-30 border-b backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
           <div className="flex items-center gap-3">
-            <Brand href="/admin" inverted />
+            <Brand href="/admin" inverted className="min-h-11" />
             <span className="border-signal/40 bg-signal/10 text-signal inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold">
               <ShieldCheck className="size-3.5" aria-hidden="true" />
               Plataforma
@@ -33,7 +33,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
                 type="submit"
                 variant="ghost"
                 size="sm"
-                className="text-paper/80 hover:bg-paper/10 hover:text-paper h-9 rounded-lg"
+                className="text-paper/80 hover:bg-paper/10 hover:text-paper h-11 min-w-11 rounded-lg"
               >
                 <LogOut className="size-4" aria-hidden="true" />
                 <span className="hidden sm:inline">Salir</span>

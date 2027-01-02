@@ -8,6 +8,15 @@ export const ROLE_LABELS: Record<MemberRole, string> = {
   cashier: "Cajero",
 };
 
+export type TenantStatus = Database["public"]["Enums"]["tenant_status"];
+
+export const TENANT_STATUS_LABELS: Record<TenantStatus, string> = {
+  trial: "Prueba gratis",
+  active: "Activa",
+  suspended: "Suspendida por mora",
+  cancelled: "Cancelada",
+};
+
 const SAFE_NEXT_BASE = "http://zonaparkcol.invalid";
 const ALLOWED_NEXT_PATHS = ["/app", "/admin"] as const;
 
