@@ -102,7 +102,8 @@ Reglas en base de datos:
 - Arqueo a ciegas: `private.turno_recibo_json` omite ventas y esperado (`montos_ocultos`) para
   quien no es admin/owner mientras el turno está abierto sin conteo. Un cajero debe fijar el
   conteo con `registrar_conteo_turno` antes de cerrar, y el cierre no acepta otras cifras
-  (`ZP023`).
+  (`ZP023`). RLS tampoco le deja leer `pagos` ni `tickets` cobrados de un turno abierto sin
+  conteo (`private.puede_ver_montos_turno`).
 - Con el tenant `suspended` se bloquea la configuración, pero no las entradas, salidas ni cierres
   (regla de oro).
 
@@ -172,11 +173,11 @@ sincronización con resolución de conflictos y borrado de datos locales al cerr
 
 ## Próximos módulos
 
-El Sprint 1 (operación de caja, shell `/app` y base PWA) está en revisión. Sigue:
+El Sprint 1 (operación de caja, shell `/app` y base PWA) está en `main`. Sigue:
 
-1. **Sprint 2:** pantallas de configuración (tipos de vehículo, tarifas, cupos, mensualidades),
-   reportes, lectura de `pagos`/`tickets` del turno abierto restringida al cajero y división de
-   `caja-salida.tsx`.
+1. **Sprint 2** (milestone en GitHub, issues #15–#23): tarifas versionadas, pantallas de
+   configuración (tipos de vehículo, cupos, tarifas, mensualidades con cobro en caja), reportes,
+   equipo de la sede y deuda técnica del Sprint 1.
 2. **Sprint 3:** panel super-admin: MRR, trials, cobros manuales, onboarding, auditoría e
    impersonación.
 3. **Sprint 4:** caja sin conexión con IndexedDB y cola idempotente.

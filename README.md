@@ -2,7 +2,7 @@
 
 **Gestión de parqueaderos para Neiva y el Huila.** Entradas, salidas, cupos, mensualidades y turnos de caja en un solo lugar, con operación pensada para seguir funcionando cuando se cae el internet.
 
-> **Estado:** Sprint 0 (fundaciones) completado y Sprint 1 (operación de caja) en revisión. Ya se puede abrir turno, registrar entradas, cobrar salidas con tiquete digital y cerrar el turno con arqueo a ciegas, todo con aislamiento por sede en base de datos. La app es instalable como PWA. Las pantallas para configurar tarifas y mensualidades llegan en el Sprint 2.
+> **Estado:** Sprints 0 (fundaciones) y 1 (operación de caja) completados; Sprint 2 (administración del parqueadero) en curso. Ya se puede abrir turno, registrar entradas, cobrar salidas con tiquete digital y cerrar el turno con arqueo a ciegas, todo con aislamiento por sede en base de datos. La app es instalable como PWA. Las pantallas para configurar tarifas y mensualidades llegan en el Sprint 2.
 
 ![Landing pública de ZonaParkCol](docs/screenshots/landing-desktop.png)
 
@@ -26,8 +26,8 @@ El producto está pensado para dueños, administradores y cajeros de parqueadero
 | Sprint | Alcance                                                                                    | Estado      |
 | ------ | ------------------------------------------------------------------------------------------ | ----------- |
 | 0      | Fundaciones: stack, CI, identidad, tenancy con RLS, landing pública, leads, pruebas y docs | Completado  |
-| 1      | Operación de caja: tarifas, vehículos, entradas, salidas/cobro, turnos inmutables y cupos  | En revisión |
-| 2      | Mensualidades, reportes, arqueo de caja y panel del parqueadero completo                   | Planificado |
+| 1      | Operación de caja: tarifas, vehículos, entradas, salidas/cobro, turnos inmutables y cupos  | Completado  |
+| 2      | Configuración de tarifas, cupos y mensualidades, reportes y equipo de la sede              | En curso    |
 | 3      | Panel super-admin: MRR, trials, cobros manuales, auditoría, 2FA e impersonación auditada   | Planificado |
 | 4      | PWA offline: IndexedDB, cola idempotente y sincronización con resolución de conflictos     | Planificado |
 | 5      | Piloto con parqueaderos de Neiva, endurecimiento de seguridad, backups y lanzamiento       | Planificado |
@@ -53,7 +53,6 @@ El producto está pensado para dueños, administradores y cajeros de parqueadero
 
 - Pantallas para crear y editar tipos de vehículo, tarifas, cupos y mensualidades: hoy se cargan con el seed (Sprint 2).
 - Reportes por día y por método de pago (Sprint 2).
-- Restringir al cajero la lectura directa de `pagos` y `tickets` del turno abierto por la API (riesgo residual del arqueo a ciegas, Sprint 2).
 - Panel super-admin con métricas reales, cobros manuales, 2FA, auditoría e impersonación (Sprint 3).
 - Operación de caja sin conexión: IndexedDB y cola de sincronización (Sprint 4).
 - Despliegue a producción, backups con restauración probada, rate limiting de producción y HSTS (Sprint 5). Ver [SECURITY.md](SECURITY.md).

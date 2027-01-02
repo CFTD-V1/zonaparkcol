@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, private;
 
-select plan(35);
+select plan(40);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (como postgres, que bypassa RLS)
@@ -183,8 +183,30 @@ select is((select count(*)::int from public.tipos_vehiculo), 1, 'cashier A1 solo
 select is((select count(*)::int from public.tarifas), 1, 'cashier A1 solo ve tarifas de su sede');
 select is((select count(*)::int from public.mensualidades), 1, 'cashier A1 solo ve mensualidades de su sede');
 select is((select count(*)::int from public.turnos), 1, 'cashier A1 solo ve turnos de su sede');
-select is((select count(*)::int from public.tickets), 1, 'cashier A1 solo ve tickets de su sede');
-select is((select count(*)::int from public.pagos), 1, 'cashier A1 solo ve pagos de su sede');
+-- Arqueo a ciegas (issue #15): el turno de A1 está abierto y sin conteo, así que el cajero no
+-- puede leer por la API el ticket cobrado ni el pago para sumar el esperado.
+select is((select count(*)::int from public.tickets), 0, 'cashier A1 no lee tickets cobrados en su turno abierto sin conteo');
+select is((select count(*)::int from public.pagos), 0, 'cashier A1 no lee pagos de su turno abierto sin conteo');
+select is(
+  (select coalesce(sum(monto_cop), 0)::int from public.pagos),
+  0,
+  'cashier A1 no puede sumar los cobros del turno abierto por la API'
+);
+
+reset role;
+-- Con el conteo registrado, los montos del turno ya se pueden ver.
+insert into public.turno_conteos (
+  turno_id, tenant_id, sede_id, contado_efectivo_cop, contado_transferencia_cop, contado_otro_cop,
+  registrado_por, client_operation_id
+) values (
+  'a1111111-1111-4111-8111-111111113001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  'a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1', 103500, 0, 0,
+  '33333333-3333-3333-3333-333333333333', 'a1111111-1111-4111-8111-111111119001'
+);
+set local role authenticated;
+
+select is((select count(*)::int from public.tickets), 1, 'cashier A1 ve los tickets de su sede después de contar');
+select is((select count(*)::int from public.pagos), 1, 'cashier A1 ve solo los pagos de su sede después de contar');
 
 select throws_ok(
   $$ insert into public.tipos_vehiculo (tenant_id, sede_id, codigo, nombre)
@@ -308,6 +330,18 @@ select throws_ok(
   '42501',
   null,
   'owner A no puede reactivar su propio tenant cambiando status'
+);
+
+-- El dueño sí ve los cobros de un turno abierto sin conteo (sede A2), incluso suspendido.
+select is(
+  (select count(*)::int from public.pagos where sede_id = 'a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2'),
+  1,
+  'owner A ve los pagos de un turno abierto sin conteo'
+);
+select is(
+  (select count(*)::int from public.tickets where sede_id = 'a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2'),
+  1,
+  'owner A ve los tickets cobrados de un turno abierto sin conteo'
 );
 
 reset role;

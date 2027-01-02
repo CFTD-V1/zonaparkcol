@@ -128,9 +128,9 @@ el estado real del servidor y evitar doble cobro.
      (`ZP023`). Así no puede probar montos hasta que desaparezca el aviso de diferencia.
    - Si se cobra una salida después de contar, el cierre compara el conteo fijo contra el
      esperado actualizado; la diferencia exige observación.
-   - Riesgo residual: RLS todavía deja al cajero leer `pagos` y `tickets` de su sede por la API;
-     sumarlos a mano revelaría el esperado. La app no los lee directo; restringirlos para el turno
-     abierto queda para el Sprint 2.
+   - Tampoco por la API: RLS no deja que un cajero lea los `pagos` ni los `tickets` cobrados de
+     un turno abierto sin conteo, así que no puede sumarlos para deducir el esperado
+     (`private.puede_ver_montos_turno`, issue #15).
 3. Si hay diferencia distinta de cero, se exige una observación antes de confirmar.
 4. Al confirmar, el turno pasa a `closed` con hora UTC, conteos, diferencias y observación. El
    cierre y sus totales quedan **inmutables** (trigger/constraint en base de datos). Cualquier
